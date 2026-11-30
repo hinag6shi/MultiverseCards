@@ -64,16 +64,19 @@ public final class CardsCommand implements Command {
             return Response.photo(caption, card.imageResource());
         }
         if (player.get().cards().all().isEmpty()) {
-            return Response.text("Коллекция пока пуста.");
+            return Response.text("Коллекция пока пуста.\n💰 Коины: " + player.get().cash());
         }
 
         StringBuilder text = new StringBuilder("<b>Твоя коллекция (")
-                .append(player.get().cards().size()).append("):</b>");
+                .append(player.get().cards().size()).append("):</b>")
+                .append("\n💰 Коины: ").append(player.get().cash());
         for (OwnedCard owned : player.get().cards().all()) {
             CardTemplate card = owned.template();
             Stats stats = upgradeRules.upgraded(card.baseStats(), owned.boosts());
             text.append("\n• ").append(owned.displayName()).append(" — ").append(card.rarity())
                     .append("\n  ID: <code>").append(card.id().value()).append("</code>")
+                    .append("\n  Улучшение: ").append(upgradeRules.shardCost(card.rarity()))
+                    .append(" 🔹 / ").append(upgradeRules.goldCost(owned.upgradeLevel())).append(" 💰")
                     .append("\n").append(statsLine(stats));
         }
         return Response.text(text.toString());

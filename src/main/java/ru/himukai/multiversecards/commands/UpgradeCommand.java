@@ -48,10 +48,9 @@ public final class UpgradeCommand implements Command {
                 case "shards" -> UpgradePayment.SHARDS;
                 default -> throw new IllegalArgumentException("Неизвестный способ оплаты");
             };
-            boolean upgraded = upgrades.upgrade(playerId(ctx.userId()), cardId, stat, payment);
-            return upgraded
-                    ? Response.text("Карточка усилена: " + cardId.value() + ". Посмотри новый уровень через /cards.")
-                    : Response.text("Усиление не выполнено: проверь карточку, валюту и лимит усилений.");
+            return upgrades.upgradeWithReceipt(playerId(ctx.userId()), cardId, stat, payment)
+                    .map(receipt -> Response.text(successMessage(cardId, receipt)))
+                    .orElseGet(() -> Response.text("Усиление не выполнено: проверь карточку, валюту и лимит усилений."));
         } catch (IllegalArgumentException e) {
             return Response.text("Формат: " + usage());
         }
@@ -59,5 +58,17 @@ public final class UpgradeCommand implements Command {
 
     private static PlayerId playerId(String userId) {
         return new PlayerId(Long.parseLong(userId.substring(userId.indexOf(':') + 1)));
+    }
+
+    static String successMessage(TemplateId cardId, CardUpgradeService.UpgradeReceipt receipt) {
+        String nextUpgrade = receipt.nextUpgradeAvailable()
+                ? "🔹 " + receipt.nextShardCost() + " осколков / 💰 " + receipt.nextCoinCost() + " коинов"
+                : "достигнут лимит усилений";
+        return "Карточка усилена: " + cardId.value()
+                + ".\nПотрачено: 💰 " + receipt.spentCoins() + " коинов · 🔹 "
+                + receipt.spentShards() + " осколков"
+                + "\nОсталось: 💰 " + receipt.remainingCoins() + " коинов · 🔹 "
+                + receipt.remainingShards() + " осколков"
+                + "\nСледующее улучшение: " + nextUpgrade;
     }
 }

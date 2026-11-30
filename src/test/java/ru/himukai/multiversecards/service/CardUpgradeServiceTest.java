@@ -119,6 +119,21 @@ class CardUpgradeServiceTest {
     }
 
     @Test
+    void returnsSpentAndRemainingResourcesWithTheNextUpgradePrice() {
+        CardUpgradeService.UpgradeReceipt receipt = service
+                .upgradeWithReceipt(PLAYER_ID, CARD_ID, UpgradeStat.HP, UpgradePayment.GOLD)
+                .orElseThrow();
+
+        assertEquals(100, receipt.spentCoins());
+        assertEquals(0, receipt.spentShards());
+        assertEquals(900, receipt.remainingCoins());
+        assertEquals(20, receipt.remainingShards());
+        assertTrue(receipt.nextUpgradeAvailable());
+        assertEquals(20, receipt.nextShardCost());
+        assertEquals(135, receipt.nextCoinCost());
+    }
+
+    @Test
     void rejectsUnknownCardAndDoesNotUpgradePastCardLimit() {
         assertFalse(service.upgrade(PLAYER_ID, new TemplateId("missing"), UpgradeStat.HP, UpgradePayment.GOLD));
 

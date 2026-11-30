@@ -8,6 +8,7 @@ import ru.himukai.multiversecards.domain.card.UpgradeStat;
 import ru.himukai.multiversecards.domain.player.PlayerId;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /** Считает цену апгрейда и просит репозиторий сохранить всё одним заходом */
 public final class CardUpgradeService {
@@ -24,6 +25,12 @@ public final class CardUpgradeService {
 
     /** Вернёт false, если карточки нет, денег не хватает или лимит уже выбран */
     public boolean upgrade(PlayerId playerId, TemplateId cardId, UpgradeStat stat, UpgradePayment payment) {
+        return upgradeWithReceipt(playerId, cardId, stat, payment).isPresent();
+    }
+
+    /** Выполняет апгрейд и возвращает остатки ресурсов вместе с ценой следующего усиления. */
+    public Optional<UpgradeReceipt> upgradeWithReceipt(
+            PlayerId playerId, TemplateId cardId, UpgradeStat stat, UpgradePayment payment) {
         Objects.requireNonNull(playerId, "playerId");
         Objects.requireNonNull(cardId, "cardId");
         Objects.requireNonNull(stat, "stat");
@@ -31,18 +38,30 @@ public final class CardUpgradeService {
 
         var owned = repository.find(playerId).flatMap(player -> player.cards().find(cardId));
         if (owned.isEmpty()) {
-            return false;
+            return Optional.empty();
         }
         int level = owned.get().upgradeLevel();
         if (!rules.upgradeAllowed(owned.get().boosts())) {
-            return false;
+            return Optional.empty();
         }
 
         long goldCost = payment == UpgradePayment.GOLD ? rules.goldCost(level) : 0;
         int shardCost = payment == UpgradePayment.SHARDS
                 ? rules.shardCost(owned.get().template().rarity()) : 0;
-        return repository.upgradeCard(playerId, cardId, stat, payment, level,
-                balance.maxUpgradesPerCard(), goldCost, shardCost);
+        if (!repository.upgradeCard(playerId, cardId, stat, payment, level,
+                balance.maxUpgradesPerCard(), goldCost, shardCost)) {
+            return Optional.empty();
+        }
+
+        return repository.find(playerId).flatMap(player -> player.cards().find(cardId)
+                .map(updated -> new UpgradeReceipt(
+                        goldCost,
+                        shardCost,
+                        player.cash(),
+                        updated.shards(),
+                        rules.upgradeAllowed(updated.boosts()),
+                        rules.shardCost(updated.template().rarity()),
+                        rules.goldCost(updated.upgradeLevel()))));
     }
 
     /** Зови это, когда игроку снова выпала карточка, которая у него уже есть */
@@ -54,4 +73,14 @@ public final class CardUpgradeService {
         }
         return repository.convertDuplicateToShards(playerId, cardId, balance.shardsPerDuplicate());
     }
+
+    public record UpgradeReceipt(
+            long spentCoins,
+            int spentShards,
+            long remainingCoins,
+            int remainingShards,
+            boolean nextUpgradeAvailable,
+            int nextShardCost,
+            long nextCoinCost
+    ) { }
 }
