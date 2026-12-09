@@ -14,6 +14,9 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageCaption;
+import org.telegram.telegrambots.meta.api.objects.message.Message;
+import org.telegram.telegrambots.meta.api.objects.message.MaybeInaccessibleMessage;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 import ru.himukai.multiversecards.core.Button;
 import ru.himukai.multiversecards.core.CommandDispatcher;
@@ -71,26 +74,35 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         if (update.hasCallbackQuery()) {
             var query = update.getCallbackQuery();
             var message = query.getMessage();
+
             long userId = query.getFrom().getId();
             String queryId = query.getId();
             String data = query.getData();
-            Long chatId = message == null ? null : message.getChatId();
-            Integer messageId = message == null ? null : message.getMessageId();
 
             executor.submit(userId, () -> {
                 answerCallback(queryId);
-                if (data != null && chatId != null) {
-                    reply(chatId, userId, data, messageId);
+
+                if (data != null && message != null) {
+                    reply(
+                            message.getChatId(),
+                            userId,
+                            data,
+                            message
+                    );
                 }
             });
+
         } else if (update.hasMessage() && update.getMessage().hasText()) {
             var message = update.getMessage();
+
             if (message.getFrom() != null) {
                 long userId = message.getFrom().getId();
                 long chatId = message.getChatId();
                 String text = message.getText();
 
-                executor.submit(userId, () -> reply(chatId, userId, text, null));
+                executor.submit(userId, () ->
+                        reply(chatId, userId, text, null)
+                );
             }
         }
     }
@@ -98,7 +110,8 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     /**
      * @param sourceMessageId ID сообщения с нажатой кнопкой; null, если команду набрали руками
      */
-    private void reply(long chatId, long userId, String text, Integer sourceMessageId) {
+    private void reply(long chatId, long userId, String text,
+                       MaybeInaccessibleMessage sourceMessage) {
         if (isStartCommand(text)) {
             Player player = players.find(new PlayerId(userId)).orElse(null);
             if (player == null) {
@@ -137,9 +150,10 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
             return;
         }
         InlineKeyboardMarkup markup = toMarkup(response.keyboard());
+        boolean edit = response.renderMode() == Response.RenderMode.UPDATE
+                && sourceMessage != null;
 
-        boolean edit = response.renderMode() == Response.RenderMode.UPDATE && sourceMessageId != null;
-        if (edit && tryEdit(chat, sourceMessageId, response.text(), markup)) {
+        if (edit && tryEdit(chat, sourceMessage, response.text(), markup)) {
             return;
         }
         sendNew(chat, response.text(), markup);
@@ -229,16 +243,46 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     }
 
     /** @return true, если повторно отправлять сообщение уже не надо */
-    private boolean tryEdit(String chatId, int messageId, String text, InlineKeyboardMarkup markup) {
+    private boolean tryEdit(
+            String chatId, MaybeInaccessibleMessage sourceMessage, String text, InlineKeyboardMarkup markup) {
         try {
-            client.execute(EditMessageText.builder()
-                    .chatId(chatId).messageId(messageId).text(text).parseMode("HTML").replyMarkup(markup).build());
+            if (!(sourceMessage instanceof Message message)) {
+                return false;
+            }
+
+            if (message.hasPhoto()) {
+                client.execute(EditMessageCaption.builder()
+                        .chatId(chatId)
+                        .messageId(message.getMessageId())
+                        .caption(text)
+                        .parseMode("HTML")
+                        .replyMarkup(markup)
+                        .build());
+            } else {
+                client.execute(EditMessageText.builder()
+                        .chatId(chatId)
+                        .messageId(message.getMessageId())
+                        .text(text)
+                        .parseMode("HTML")
+                        .replyMarkup(markup)
+                        .build());
+            }
+
             return true;
+
         } catch (Exception e) {
-            if (e.getMessage() != null && e.getMessage().contains(NOT_MODIFIED)) {
+            if (e.getMessage() != null
+                    && e.getMessage().contains(NOT_MODIFIED)) {
                 return true;
             }
-            log.warn("Не удалось отредактировать сообщение {} в чате {}, отправляю новое", messageId, chatId, e);
+
+            log.warn(
+                    "Не удалось отредактировать сообщение {} в чате {}, отправляю новое",
+                    sourceMessage.getMessageId(),
+                    chatId,
+                    e
+            );
+
             return false;
         }
     }
