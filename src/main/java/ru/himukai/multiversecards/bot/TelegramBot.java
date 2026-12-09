@@ -8,13 +8,13 @@ import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateC
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.send.SendPhoto;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.DeleteMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.InputFile;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
-import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageCaption;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.api.objects.message.MaybeInaccessibleMessage;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
@@ -108,7 +108,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     }
 
     /**
-     * @param sourceMessageId ID сообщения с нажатой кнопкой; null, если команду набрали руками
+     * @param sourceMessage сообщение, с которого пришёл callback; null для обычного сообщения
      */
     private void reply(long chatId, long userId, String text,
                        MaybeInaccessibleMessage sourceMessage) {
@@ -139,23 +139,39 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
 
         Response response = dispatcher.handle(USER_ID_PREFIX + userId, text, chatId);
         String chat = String.valueOf(chatId);
+        InlineKeyboardMarkup markup = toMarkup(response.keyboard());
+
         if (isStartCommand(text)) {
-            sendNew(chat, response.text(), toMarkup(response.keyboard()));
+            sendNew(chat, response.text(), markup);
             Response menu = dispatcher.handle(USER_ID_PREFIX + userId, "/menu", chatId);
             sendNew(chat, menu.text(), toMarkup(menu.keyboard()));
             return;
         }
-        if (response.photoResource() != null) {
-            sendPhoto(chat, response.text(), response.photoResource(), toMarkup(response.keyboard()));
-            return;
-        }
-        InlineKeyboardMarkup markup = toMarkup(response.keyboard());
-        boolean edit = response.renderMode() == Response.RenderMode.UPDATE
+
+        boolean update = response.renderMode() == Response.RenderMode.UPDATE
                 && sourceMessage != null;
 
-        if (edit && tryEdit(chat, sourceMessage, response.text(), markup)) {
+        if (response.photoResource() != null) {
+            // Нельзя заменить текстовое сообщение фотографией или одну фотографию другой.
+            // Удаляем старое сообщение и отправляем новое с нужным изображением.
+            if (update) {
+                deleteSourceMessage(chat, sourceMessage);
+            }
+            sendPhoto(chat, response.text(), response.photoResource(), markup);
             return;
         }
+
+        if (update && sourceMessage instanceof Message message) {
+            // Текст можно редактировать только в текстовом сообщении.
+            if (message.hasText() && tryEdit(chat, message, response.text(), markup)) {
+                return;
+            }
+
+            // Фотографию нельзя превратить в текст через EditMessageText.
+            // Также удаляем исходное сообщение, если обычное редактирование не удалось.
+            deleteSourceMessage(chat, sourceMessage);
+        }
+
         sendNew(chat, response.text(), markup);
     }
 
@@ -242,47 +258,51 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         }
     }
 
-    /** @return true, если повторно отправлять сообщение уже не надо */
+    /** @return true, если сообщение успешно отредактировано или уже содержит нужный текст */
     private boolean tryEdit(
-            String chatId, MaybeInaccessibleMessage sourceMessage, String text, InlineKeyboardMarkup markup) {
+            String chatId, Message sourceMessage, String text, InlineKeyboardMarkup markup) {
         try {
-            if (!(sourceMessage instanceof Message message)) {
-                return false;
-            }
-
-            if (message.hasPhoto()) {
-                client.execute(EditMessageCaption.builder()
-                        .chatId(chatId)
-                        .messageId(message.getMessageId())
-                        .caption(text)
-                        .parseMode("HTML")
-                        .replyMarkup(markup)
-                        .build());
-            } else {
-                client.execute(EditMessageText.builder()
-                        .chatId(chatId)
-                        .messageId(message.getMessageId())
-                        .text(text)
-                        .parseMode("HTML")
-                        .replyMarkup(markup)
-                        .build());
-            }
-
+            client.execute(EditMessageText.builder()
+                    .chatId(chatId)
+                    .messageId(sourceMessage.getMessageId())
+                    .text(text)
+                    .parseMode("HTML")
+                    .replyMarkup(markup)
+                    .build());
             return true;
-
         } catch (Exception e) {
-            if (e.getMessage() != null
-                    && e.getMessage().contains(NOT_MODIFIED)) {
+            if (e.getMessage() != null && e.getMessage().contains(NOT_MODIFIED)) {
                 return true;
             }
 
             log.warn(
-                    "Не удалось отредактировать сообщение {} в чате {}, отправляю новое",
+                    "Не удалось отредактировать сообщение {} в чате {}, заменяю его новым",
                     sourceMessage.getMessageId(),
                     chatId,
                     e
             );
+            return false;
+        }
+    }
 
+    private boolean deleteSourceMessage(String chatId, MaybeInaccessibleMessage sourceMessage) {
+        if (!(sourceMessage instanceof Message message)) {
+            return false;
+        }
+
+        try {
+            client.execute(DeleteMessage.builder()
+                    .chatId(chatId)
+                    .messageId(message.getMessageId())
+                    .build());
+            return true;
+        } catch (Exception e) {
+            log.warn(
+                    "Не удалось удалить исходное сообщение {} в чате {}",
+                    message.getMessageId(),
+                    chatId,
+                    e
+            );
             return false;
         }
     }
