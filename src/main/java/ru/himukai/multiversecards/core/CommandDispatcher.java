@@ -20,6 +20,10 @@ public final class CommandDispatcher {
     }
 
     public Response handle(String userId, String text) {
+        return handle(userId, text, 0);
+    }
+
+    public Response handle(String userId, String text, long chatId) {
         if (text == null || text.isBlank()) {
             return Response.text("Пустое сообщение. " + HELP_HINT);
         }
@@ -40,7 +44,7 @@ public final class CommandDispatcher {
         }
 
         List<String> args = Arrays.asList(parts).subList(1, parts.length);
-        return execute(command.get(), new CommandContext(userId, args));
+        return execute(command.get(), new CommandContext(userId, args, chatId));
     }
 
     private static String commandName(String token) {
