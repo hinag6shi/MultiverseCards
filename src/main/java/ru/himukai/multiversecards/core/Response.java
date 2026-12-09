@@ -37,4 +37,8 @@ public record Response(String text, Keyboard keyboard, RenderMode renderMode, St
     public static Response photo(String caption, String resource) {
         return new Response(caption, Keyboard.NONE, RenderMode.NEW, Objects.requireNonNull(resource, "resource"));
     }
+
+    public static Response photoWithKeyboard(String caption, String resource, Keyboard keyboard) {
+        return new Response(caption, keyboard, RenderMode.NEW, Objects.requireNonNull(resource, "resource"));
+    }
 }

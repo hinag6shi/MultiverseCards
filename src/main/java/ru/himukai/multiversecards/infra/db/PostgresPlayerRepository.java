@@ -12,6 +12,7 @@ import ru.himukai.multiversecards.domain.player.OwnedCard;
 import ru.himukai.multiversecards.domain.player.Player;
 import ru.himukai.multiversecards.domain.player.PlayerId;
 import ru.himukai.multiversecards.service.PlayerRepository;
+import ru.himukai.multiversecards.service.DailyBonusState;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -20,6 +21,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -58,6 +60,18 @@ public final class PostgresPlayerRepository implements PlayerRepository {
     private static final String ADD_DUPLICATE_SHARDS = """
             UPDATE player_cards SET shards = shards + ?
             WHERE player_id = ? AND template_id = ? AND shards <= ?
+            """;
+    private static final String DAILY_STATE = """
+            UPDATE players
+            SET daily_bonus_available = TRUE
+            WHERE id = ? AND daily_bonus_available = FALSE AND daily_bonus_available_at <= ?
+            """;
+    private static final String SELECT_DAILY_STATE =
+            "SELECT daily_bonus_available, daily_bonus_available_at FROM players WHERE id = ?";
+    private static final String CLAIM_DAILY = """
+            UPDATE players
+            SET cash = cash + ?, daily_bonus_available = FALSE, daily_bonus_available_at = ?
+            WHERE id = ? AND daily_bonus_available = TRUE AND cash <= ?
             """;
 
     /** После апгрейда меняются усиления и осколки, а дата получения остаётся прежней */
@@ -259,6 +273,45 @@ public final class PostgresPlayerRepository implements PlayerRepository {
         } catch (SQLException e) {
             throw new IllegalStateException("Не удалось конвертировать дубликат карточки "
                     + cardId.value() + " в осколки", e);
+        }
+    }
+
+    @Override
+    public DailyBonusState dailyBonusState(PlayerId playerId, Instant now) {
+        try (Connection conn = dataSource.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(DAILY_STATE)) {
+                ps.setLong(1, playerId.value());
+                ps.setObject(2, now.atOffset(ZoneOffset.UTC));
+                ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement(SELECT_DAILY_STATE)) {
+                ps.setLong(1, playerId.value());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        return new DailyBonusState(false, now.plusSeconds(86400));
+                    }
+                    return new DailyBonusState(rs.getBoolean("daily_bonus_available"),
+                            rs.getObject("daily_bonus_available_at", OffsetDateTime.class).toInstant());
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Не удалось проверить ежедневный бонус игрока " + playerId.value(), e);
+        }
+    }
+
+    @Override
+    public boolean claimDailyBonus(PlayerId playerId, long coins, Instant now) {
+        if (coins < 0 || coins > Long.MAX_VALUE / 2) {
+            throw new IllegalArgumentException("Некорректное количество коинов");
+        }
+        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(CLAIM_DAILY)) {
+            ps.setLong(1, coins);
+            ps.setObject(2, now.plusSeconds(86400).atOffset(ZoneOffset.UTC));
+            ps.setLong(3, playerId.value());
+            ps.setLong(4, Long.MAX_VALUE - coins);
+            return ps.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Не удалось начислить ежедневный бонус игроку " + playerId.value(), e);
         }
     }
 

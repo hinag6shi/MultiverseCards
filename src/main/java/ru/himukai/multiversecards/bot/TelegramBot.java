@@ -102,7 +102,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         if (isStartCommand(text)) {
             Player player = players.find(new PlayerId(userId)).orElse(null);
             if (player == null) {
-                beginNameWait(chatId, userId);
+                beginNameWait(chatId, userId, false);
                 return;
             }
             cancelNameWait(userId);
@@ -119,10 +119,21 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
             return;
         }
 
-        Response response = dispatcher.handle(USER_ID_PREFIX + userId, text);
+        if (isCommand(text, "/name") && text.strip().split("\\s+").length == 1) {
+            beginNameWait(chatId, userId, true);
+            return;
+        }
+
+        Response response = dispatcher.handle(USER_ID_PREFIX + userId, text, chatId);
         String chat = String.valueOf(chatId);
+        if (isStartCommand(text)) {
+            sendNew(chat, response.text(), toMarkup(response.keyboard()));
+            Response menu = dispatcher.handle(USER_ID_PREFIX + userId, "/menu", chatId);
+            sendNew(chat, menu.text(), toMarkup(menu.keyboard()));
+            return;
+        }
         if (response.photoResource() != null) {
-            sendPhoto(chat, response.text(), response.photoResource());
+            sendPhoto(chat, response.text(), response.photoResource(), toMarkup(response.keyboard()));
             return;
         }
         InlineKeyboardMarkup markup = toMarkup(response.keyboard());
@@ -134,15 +145,17 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         sendNew(chat, response.text(), markup);
     }
 
-    private void beginNameWait(long chatId, long userId) {
+    private void beginNameWait(long chatId, long userId, boolean rename) {
         cancelNameWait(userId);
-        PendingName pending = new PendingName(chatId, System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(NAME_WAIT_SECONDS));
+        PendingName pending = new PendingName(chatId, System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(NAME_WAIT_SECONDS), rename);
         pendingNames.put(userId, pending);
         pending.timeout = nameTimeouts.schedule(
                 () -> executor.submit(userId, () -> expireNameWait(userId, pending)),
                 NAME_WAIT_SECONDS, TimeUnit.SECONDS);
-        sendNew(String.valueOf(chatId), "Привет! 😊 Добро пожаловать в Multiverse Cards 🃏\n"
-                + "Как мне к тебе обращаться? Отправь имя отдельным сообщением в течение 30 секунд.", null);
+        String prompt = rename ? "Как теперь к тебе обращаться? Отправь новое имя отдельным сообщением."
+                : "Привет! 😊 Добро пожаловать в Multiverse Cards 🃏\n"
+                + "Как мне к тебе обращаться? Отправь имя отдельным сообщением в течение 30 секунд.";
+        sendNew(String.valueOf(chatId), prompt, null);
     }
 
     private void acceptName(long userId, PendingName pending, String rawName) {
@@ -161,9 +174,18 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         if (pending.timeout != null) {
             pending.timeout.cancel(false);
         }
+        if (pending.rename) {
+            players.rename(new PlayerId(userId), name).ifPresentOrElse(player ->
+                            sendNew(String.valueOf(pending.chatId), "Хорошо, " + escapeHtml(player.name())
+                                    + "! Буду так к тебе обращаться.", null),
+                    () -> sendNew(String.valueOf(pending.chatId), "Игрок не найден. Запусти /start.", null));
+            return;
+        }
         Player player = players.start(new PlayerId(userId), name);
-        sendNew(String.valueOf(pending.chatId), "Приятно познакомиться, " + player.name() + "! ✨\n"
+        sendNew(String.valueOf(pending.chatId), "Приятно познакомиться, " + escapeHtml(player.name()) + "! ✨\n"
                 + "Стартовый набор выдан! Посмотреть: /cards", null);
+        Response menu = dispatcher.handle(USER_ID_PREFIX + userId, "/menu", pending.chatId);
+        sendNew(String.valueOf(pending.chatId), menu.text(), toMarkup(menu.keyboard()));
     }
 
     private void expireNameWait(long userId, PendingName pending) {
@@ -184,14 +206,25 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         return first.equalsIgnoreCase("/start");
     }
 
+    private static boolean isCommand(String text, String command) {
+        String first = text.strip().split("\\s+", 2)[0].split("@", 2)[0];
+        return first.equalsIgnoreCase(command);
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private static final class PendingName {
         private final long chatId;
         private final long deadlineMillis;
+        private final boolean rename;
         private volatile ScheduledFuture<?> timeout;
 
-        private PendingName(long chatId, long deadlineMillis) {
+        private PendingName(long chatId, long deadlineMillis, boolean rename) {
             this.chatId = chatId;
             this.deadlineMillis = deadlineMillis;
+            this.rename = rename;
         }
     }
 
@@ -225,7 +258,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         }
     }
 
-    private void sendPhoto(String chatId, String caption, String resource) {
+    private void sendPhoto(String chatId, String caption, String resource, InlineKeyboardMarkup markup) {
         try (InputStream input = TelegramBot.class.getClassLoader().getResourceAsStream(resource)) {
             if (input == null) {
                 log.error("Не найден ресурс изображения {}", resource);
@@ -237,6 +270,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
                     .chatId(chatId)
                     .photo(new InputFile(input, filename))
                     .caption(caption)
+                    .replyMarkup(markup)
                     .build());
         } catch (Exception e) {
             log.error("Не удалось отправить изображение {} в чат {}", resource, chatId, e);

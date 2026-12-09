@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CardsCommandTest {
 
     @Test
-    void showsPlayerCashAndNextUpgradePricesInCollection() {
+    void showsPlayerCashAndCollectionNavigation() {
         CardTemplate template = new CardTemplate(new TemplateId("test_card"), "Test card", "Test",
                 Rarity.RARE, new Stats(10, 5, 3), false);
         OwnedCard card = new OwnedCard(template, new Boosts(1, 1, 0), 4, Instant.EPOCH);
@@ -38,23 +38,28 @@ class CardsCommandTest {
 
         String text = command.execute(new CommandContext("tg:1", List.of())).text();
 
-        assertTrue(text.contains("💰 Коины: 500"));
-        assertTrue(text.contains("Улучшение: 14 🔹 / 190 💰"));
+        assertTrue(text.contains("💰 Баланс: 500"));
+        assertEquals("/cards universe Test", command.execute(new CommandContext("tg:1", List.of()))
+                .keyboard().rows().get(0).get(0).commandText());
+        var cards = command.execute(new CommandContext("tg:1", List.of("universe", "Test")));
+        assertTrue(cards.keyboard().rows().get(0).get(0).label().contains("Test card +2 · RARE"));
     }
 
     @Test
-    void showsPriceForEachCardUsingItsRarityAndCurrentLevel() {
+    void showsUpgradePriceWhenViewingEachCard() {
         OwnedCard rareAtLevelTwo = card("rare", Rarity.RARE, new Boosts(1, 1, 0));
         OwnedCard divineAtLevelZero = card("divine", Rarity.DIVINE, Boosts.NONE);
         Player player = new Player(new PlayerId(1), "Player", 500,
                 new CardCollection(List.of(rareAtLevelTwo, divineAtLevelZero)));
         CardsCommand command = new CardsCommand(playerService(player), upgradeRules());
 
-        String text = command.execute(new CommandContext("tg:1", List.of())).text();
-
-        assertTrue(text.indexOf("💰 Коины: 500") < text.indexOf("• Test rare +2"));
-        assertTrue(text.contains("Улучшение: 14 🔹 / 190 💰"));
-        assertTrue(text.contains("Улучшение: 2 🔹 / 100 💰"));
+        var rareResponse = command.execute(new CommandContext("tg:1", List.of("view", "rare")));
+        String text = rareResponse.text();
+        assertTrue(text.contains("190 коинов / 14 осколков"));
+        assertNotNull(rareResponse.photoResource());
+        assertEquals("/upgrade ui rare", rareResponse.keyboard().rows().get(0).get(0).commandText());
+        text = command.execute(new CommandContext("tg:1", List.of("view", "divine"))).text();
+        assertTrue(text.contains("100 коинов / 2 осколков"));
     }
 
     @Test
@@ -64,7 +69,7 @@ class CardsCommandTest {
 
         String text = command.execute(new CommandContext("tg:1", List.of())).text();
 
-        assertTrue(text.contains("💰 Коины: 500"));
+        assertTrue(text.contains("💰 Баланс: 500"));
     }
 
     @Test

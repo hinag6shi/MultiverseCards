@@ -9,6 +9,7 @@ import ru.himukai.multiversecards.domain.card.UpgradeStat;
 
 import java.util.Collection;
 import java.util.Optional;
+import java.time.Instant;
 
 public interface PlayerRepository {
     Optional<Player> find(PlayerId id);
@@ -21,4 +22,12 @@ public interface PlayerRepository {
                         int expectedLevel, int maxLevel, long goldCost, int shardCost);
 
     boolean convertDuplicateToShards(PlayerId playerId, TemplateId cardId, int shardAmount);
+
+    default DailyBonusState dailyBonusState(PlayerId playerId, Instant now) {
+        return new DailyBonusState(false, now.plusSeconds(86400));
+    }
+
+    default boolean claimDailyBonus(PlayerId playerId, long coins, Instant now) {
+        return false;
+    }
 }

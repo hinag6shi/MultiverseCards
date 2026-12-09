@@ -39,7 +39,7 @@ public final class NameCommand implements Command {
         }
         String name = String.join(" ", ctx.args()).strip();
         return players.rename(id, name)
-                .map(player -> Response.text("Хорошо, " + player.name() + "! Буду так к тебе обращаться. 😊"))
+                .map(player -> Response.text("Хорошо, " + MenuCommand.escape(player.name()) + "! Буду так к тебе обращаться. 😊"))
                 .orElseGet(() -> Response.text("Сначала начни игру командой /start."));
     }
 }

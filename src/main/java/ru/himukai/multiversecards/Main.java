@@ -16,6 +16,9 @@ import ru.himukai.multiversecards.commands.HelpCommand;
 import ru.himukai.multiversecards.commands.NameCommand;
 import ru.himukai.multiversecards.commands.StartCommand;
 import ru.himukai.multiversecards.commands.UpgradeCommand;
+import ru.himukai.multiversecards.commands.MenuCommand;
+import ru.himukai.multiversecards.commands.ProfileCommand;
+import ru.himukai.multiversecards.commands.DailyBonusCommand;
 import ru.himukai.multiversecards.core.CommandDispatcher;
 import ru.himukai.multiversecards.core.CommandRegistry;
 import ru.himukai.multiversecards.domain.card.UpgradeRules;
@@ -29,6 +32,12 @@ import ru.himukai.multiversecards.service.CardUpgradeService;
 import ru.himukai.multiversecards.service.DefaultCardCatalog;
 import ru.himukai.multiversecards.service.DefaultPlayerService;
 import ru.himukai.multiversecards.service.PlayerService;
+import ru.himukai.multiversecards.service.DailyBonusService;
+import ru.himukai.multiversecards.service.SlotMachine;
+import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
+import org.telegram.telegrambots.meta.api.methods.send.SendDice;
+import java.time.Clock;
+import java.util.concurrent.ThreadLocalRandom;
 
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -70,8 +79,27 @@ public final class Main {
             var playerRepository = new PostgresPlayerRepository(database.dataSource());
             PlayerService players = new DefaultPlayerService(playerRepository, catalog);
             CardUpgradeService cardUpgrades = new CardUpgradeService(playerRepository, upgradeBalance);
+            Clock clock = Clock.systemUTC();
+            DailyBonusService dailyBonuses = new DailyBonusService(playerRepository, clock,
+                    () -> ThreadLocalRandom.current().nextInt(20, 41));
+            var bonusTelegramClient = new OkHttpTelegramClient(httpClient, botToken);
+            SlotMachine slotMachine = chatId -> {
+                try {
+                    var message = bonusTelegramClient.execute(
+                            SendDice.builder().chatId(String.valueOf(chatId)).emoji("🎰").build());
+                    // sendDice returns as soon as Telegram accepts the message; give its client animation time to finish.
+                    Thread.sleep(3_500);
+                    return message.getDice().getValue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Ожидание анимации 🎰 прервано", e);
+                } catch (Exception e) {
+                    throw new IllegalStateException("Не удалось запустить 🎰", e);
+                }
+            };
             CommandDispatcher dispatcher = new CommandDispatcher(
-                    createRegistry(players, upgradeRules, cardUpgrades));
+                    createRegistry(players, upgradeRules, cardUpgrades,
+                            new DailyBonusCommand(dailyBonuses, slotMachine, clock)));
             try (TelegramBot bot = new TelegramBot(botToken, dispatcher, httpClient, executor, players)) {
                 try (TelegramBotsLongPollingApplication application =
                              new TelegramBotsLongPollingApplication(ObjectMapper::new, () -> httpClient)) {
@@ -84,7 +112,7 @@ public final class Main {
     }
 
     private static CommandRegistry createRegistry(PlayerService players, UpgradeRules upgradeRules,
-                                                 CardUpgradeService cardUpgrades) {
+                                                 CardUpgradeService cardUpgrades, DailyBonusCommand dailyBonus) {
         CommandRegistry registry = new CommandRegistry();
         return registry.register(
                 new HelpCommand(registry, players),
@@ -93,7 +121,10 @@ public final class Main {
                 new NameCommand(players),
                 new CardsCommand(players, upgradeRules),
                 new UpgradeCommand(cardUpgrades),
-                new StartCommand(players)
+                new StartCommand(players),
+                new MenuCommand(players),
+                new ProfileCommand(players),
+                dailyBonus
         );
     }
 
