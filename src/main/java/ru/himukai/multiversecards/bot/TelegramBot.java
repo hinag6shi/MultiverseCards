@@ -334,6 +334,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
                     .chatId(chatId)
                     .photo(new InputFile(input, filename))
                     .caption(caption)
+                    .parseMode("HTML")
                     .replyMarkup(markup)
                     .build());
         } catch (Exception e) {
