@@ -80,8 +80,12 @@ public final class PveService {
         Instant cooldown = wins >= 4 ? now.plus(REPEAT_COOLDOWN) : null;
         long gold = random.nextLong((long) stage.goldMin(), (long) stage.goldMax() + 1);
         List<String> rewards = drawCards(stage);
-        List<PveCampaignRepository.CardReward> cardRewards = rewards.stream().map(id ->
-                new PveCampaignRepository.CardReward(id, player.cards().contains(new TemplateId(id)) ? upgrades.shardsPerDuplicate() : 0)).toList();
+        Set<String> alreadyOwned = new HashSet<>();
+        player.cards().all().forEach(card -> alreadyOwned.add(card.templateId().value()));
+        List<PveCampaignRepository.CardReward> cardRewards = rewards.stream().map(id -> {
+            boolean duplicate = !alreadyOwned.add(id);
+            return new PveCampaignRepository.CardReward(id, duplicate ? upgrades.shardsPerDuplicate() : 0);
+        }).toList();
         if (!campaigns.recordVictory(playerId, campaignId, stageId, UUID.randomUUID(), gold, cardRewards, now, cooldown)) {
             throw new IllegalStateException("Награда за этот бой уже была выдана");
         }
