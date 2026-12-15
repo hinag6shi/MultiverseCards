@@ -1,0 +1,16 @@
+{
+  "campaigns": [
+    {
+      "id": "sanrio",
+      "universe": "Sanrio",
+      "squadSize": 2,
+      "stages": [
+        {"id":"1","enemyId":"sanrio_hello_kitty_zombie","type":"NORMAL","label":"Обычный","goldMin":20,"goldMax":30,"guaranteedCards":[],"drops":[{"cardId":"sanrio_hello_kitty_common","probability":0.25}]},
+        {"id":"2","enemyId":"sanrio_hello_kitty_vampire","type":"NORMAL","label":"Обычный","goldMin":30,"goldMax":45,"guaranteedCards":[],"drops":[{"cardId":"sanrio_badtz_doctor_uncommon","probability":0.20},{"cardId":"sanrio_ribbon_melody_uncommon","probability":0.15}]},
+        {"id":"3","enemyId":"sanrio_my_melody_knife","type":"NORMAL","label":"Обычный","goldMin":45,"goldMax":65,"guaranteedCards":[],"drops":[{"cardId":"sanrio_purin_rare","probability":0.15},{"cardId":"sanrio_cinnamoroll_rare","probability":0.15}]},
+        {"id":"4","enemyId":"sanrio_kuromi_vampire","type":"ELITE","label":"Элитный","goldMin":70,"goldMax":100,"guaranteedCards":[],"drops":[{"cardId":"sanrio_keroppi_rare","probability":0.20},{"cardId":"sanrio_badtz_rock_rare","probability":0.15}]},
+        {"id":"5","enemyId":"sanrio_kuromi_monster","type":"BOSS","label":"Босс","goldMin":120,"goldMax":180,"guaranteedCards":["sanrio_purin_rare","sanrio_cinnamoroll_rare"],"drops":[{"cardId":"sanrio_cinnamoroll_cupid_epic","probability":0.12}]}
+      ]
+    }
+  ]
+}
