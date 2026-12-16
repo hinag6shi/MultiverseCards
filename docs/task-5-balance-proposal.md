@@ -7,6 +7,14 @@ JSON. The proposal is based on the current Sanrio card stats and a two-card
 starter squad; all values below need player approval before moving them to
 `src/main/resources/pve/` campaign data.
 
+## Approved enemy identity decision
+
+- `sanrio_kuromi_monster` uses `sanrio_kuromi_monster.jpg`. Its collection
+  display rarity is `ENEMY`; its hidden upgrade/shard rarity is `DIVINE`, per
+  the agreed enemy-card rule. This identity/rarity decision is approved, while
+  combat stats and production JSON remain pending.
+- `enemy_hello_kitty_reaper.jpg` is the Kitty reaper image.
+
 ## Proposed shape
 
 - Squad size: 2 cards. The current starter set contains two cards, with ST
