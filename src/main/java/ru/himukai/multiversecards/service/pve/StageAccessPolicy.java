@@ -17,7 +17,9 @@ public final class StageAccessPolicy {
         if (index < 0) throw new IllegalArgumentException("Unknown stage: " + stageId);
         if (index > 0) {
             var previous = progress == null ? null : progress.stages().get(orderedStages.get(index - 1).id());
-            if (previous == null || previous.victories() == 0) return Denial.PREVIOUS_STAGE_NOT_CLEARED;
+            if (previous == null || previous.victories() == 0 || previous.lockedAfterLoss()) {
+                return Denial.PREVIOUS_STAGE_NOT_CLEARED;
+            }
         }
         var state = progress == null ? null : progress.stages().get(stageId);
         if (state == null) return Denial.NONE;

@@ -24,6 +24,8 @@ class StageAccessPolicyTest {
                 policy.check(stages, progress(Map.of()), "two", now));
         assertEquals(StageAccessPolicy.Denial.NONE,
                 policy.check(stages, progress(Map.of("one", new PveCampaignRepository.StageState(1, null, false))), "two", now));
+        assertEquals(StageAccessPolicy.Denial.PREVIOUS_STAGE_NOT_CLEARED,
+                policy.check(stages, progress(Map.of("one", new PveCampaignRepository.StageState(1, null, true))), "two", now));
     }
 
     @Test void defeatLockAndCooldownAreIndependentGates() {
