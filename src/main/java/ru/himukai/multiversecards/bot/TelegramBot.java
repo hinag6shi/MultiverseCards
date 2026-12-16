@@ -25,6 +25,10 @@ import ru.himukai.multiversecards.core.Response;
 import ru.himukai.multiversecards.domain.player.Player;
 import ru.himukai.multiversecards.domain.player.PlayerId;
 import ru.himukai.multiversecards.service.PlayerService;
+import ru.himukai.multiversecards.dialogue.DialogueEvent;
+import ru.himukai.multiversecards.dialogue.DialogueMachine;
+import ru.himukai.multiversecards.dialogue.DialogueSessionStore;
+import ru.himukai.multiversecards.dialogue.DialogueState;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +53,8 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     private final TelegramClient client;
     private final KeyedExecutor executor;
     private final PlayerService players;
+    private final DialogueMachine dialogue;
+    private final DialogueSessionStore dialogueSessions;
     private final ConcurrentHashMap<Long, PendingName> pendingNames = new ConcurrentHashMap<>();
     private final ScheduledExecutorService nameTimeouts = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "name-registration-timeouts");
@@ -58,10 +64,18 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
 
     public TelegramBot(String botToken, CommandDispatcher dispatcher, OkHttpClient httpClient,
                        KeyedExecutor executor, PlayerService players) {
+        this(botToken, dispatcher, httpClient, executor, players, null, null);
+    }
+
+    public TelegramBot(String botToken, CommandDispatcher dispatcher, OkHttpClient httpClient,
+                       KeyedExecutor executor, PlayerService players,
+                       DialogueMachine dialogue, DialogueSessionStore dialogueSessions) {
         this.dispatcher = dispatcher;
         this.client = new OkHttpTelegramClient(httpClient, botToken);
         this.executor = executor;
         this.players = players;
+        this.dialogue = dialogue;
+        this.dialogueSessions = dialogueSessions;
     }
 
     /**
@@ -112,6 +126,22 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
      */
     private void reply(long chatId, long userId, String text,
                        MaybeInaccessibleMessage sourceMessage) {
+        if (isCommand(text, "/cancel")) {
+            cancelNameWait(userId);
+            if (dialogue != null) {
+                var result = dialogue.dispatch(userId, new DialogueEvent.Cancel());
+                sendNew(String.valueOf(chatId), result.message(), null);
+                return;
+            }
+        }
+        if (isCommand(text, "/help") && dialogueSessions != null) {
+            var session = dialogueSessions.find(userId).orElse(null);
+            if (session != null && (session.state() == DialogueState.AWAITING_REGISTRATION_NAME
+                    || session.state() == DialogueState.AWAITING_RENAME)) {
+                sendNew(String.valueOf(chatId), dialogue.dispatch(userId, new DialogueEvent.Help()).message(), null);
+                return;
+            }
+        }
         if (isStartCommand(text)) {
             Player player = players.find(new PlayerId(userId)).orElse(null);
             if (player == null) {
@@ -122,6 +152,21 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         }
 
         PendingName pending = pendingNames.get(userId);
+        if (pending == null && dialogueSessions != null && !text.strip().startsWith("/")) {
+            var session = dialogueSessions.find(userId).orElse(null);
+            if (session != null && (session.state() == DialogueState.AWAITING_REGISTRATION_NAME
+                    || session.state() == DialogueState.AWAITING_RENAME)) {
+                boolean rename = session.state() == DialogueState.AWAITING_RENAME;
+                long remaining = session.expiresAt() == null ? NAME_WAIT_SECONDS
+                        : Math.max(1, java.time.Duration.between(java.time.Instant.now(), session.expiresAt()).toSeconds());
+                PendingName restored = new PendingName(chatId,
+                        System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(remaining), rename);
+                pendingNames.put(userId, restored);
+                restored.timeout = nameTimeouts.schedule(
+                        () -> executor.submit(userId, () -> expireNameWait(userId, restored)), remaining, TimeUnit.SECONDS);
+                pending = restored;
+            }
+        }
         if (pending != null && !text.strip().startsWith("/")) {
             acceptName(userId, pending, text);
             return;
@@ -176,6 +221,21 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     }
 
     private void beginNameWait(long chatId, long userId, boolean rename) {
+        if (dialogue != null && dialogueSessions != null) {
+            var session = dialogueSessions.find(userId).orElse(null);
+            if (rename) {
+                if (session == null || session.state() == DialogueState.IDLE) {
+                    dialogue.dispatch(userId, new DialogueEvent.Start());
+                    dialogue.dispatch(userId, new DialogueEvent.Text("registered"));
+                    session = dialogueSessions.find(userId).orElse(null);
+                }
+                if (session != null && session.state() == DialogueState.REGISTERED) {
+                    dialogue.dispatch(userId, new DialogueEvent.Callback(session.revision(), "rename"));
+                }
+            } else if (!rename) {
+                dialogue.dispatch(userId, new DialogueEvent.Start());
+            }
+        }
         cancelNameWait(userId);
         PendingName pending = new PendingName(chatId, System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(NAME_WAIT_SECONDS), rename);
         pendingNames.put(userId, pending);
@@ -205,12 +265,14 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
             pending.timeout.cancel(false);
         }
         if (pending.rename) {
+            if (dialogue != null) dialogue.dispatch(userId, new DialogueEvent.Text(name));
             players.rename(new PlayerId(userId), name).ifPresentOrElse(player ->
                             sendNew(String.valueOf(pending.chatId), "Хорошо, " + escapeHtml(player.name())
                                     + "! Буду так к тебе обращаться.", null),
                     () -> sendNew(String.valueOf(pending.chatId), "Игрок не найден. Запусти /start.", null));
             return;
         }
+        if (dialogue != null) dialogue.dispatch(userId, new DialogueEvent.Text(name));
         Player player = players.start(new PlayerId(userId), name);
         sendNew(String.valueOf(pending.chatId), "Приятно познакомиться, " + escapeHtml(player.name()) + "! ✨\n"
                 + "Стартовый набор выдан! Посмотреть: /cards", null);
