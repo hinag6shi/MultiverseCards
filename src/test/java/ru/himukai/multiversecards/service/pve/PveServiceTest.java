@@ -55,10 +55,21 @@ class PveServiceTest {
         assertEquals(NOW.plusSeconds(7200), f.repo.cooldown);
     }
 
+    @Test void duplicateWithinBossGuaranteedAndChanceRewardsBecomesShards() {
+        Fixture f = new Fixture(true, true);
+        f.service.play(7, "c", "s", List.of("card"), NOW);
+        assertEquals(2, f.repo.rewardEntries.size());
+        assertEquals(0, f.repo.rewardEntries.getFirst().duplicateShards());
+        assertEquals(1, f.repo.rewardEntries.getLast().duplicateShards());
+    }
+
     private static final class Fixture {
         final Repo repo = new Repo();
         final PveService service;
         Fixture(boolean win) {
+            this(win, false);
+        }
+        Fixture(boolean win, boolean boss) {
             var template = new CardTemplate(new TemplateId("card"), "Card", "Universe", Rarity.COMMON,
                     new Stats(10, win ? 100 : 0, 0), false);
             var player = new Player(new PlayerId(7), "Player", 0,
@@ -69,8 +80,8 @@ class PveServiceTest {
                 public Optional<Player> rename(PlayerId id, String name) { return Optional.of(player); }
             };
             var campaign = new PveContentLoader.Campaign("c", "Universe", 1,
-                    List.of(new PveContentLoader.Stage("s", "e", "NORMAL", "Stage", 7, 7,
-                            List.of(), List.of(new PveContentLoader.Drop("reward", 1)))));
+                    List.of(new PveContentLoader.Stage("s", "e", boss ? "BOSS" : "NORMAL", "Stage", 7, 7,
+                            boss ? List.of("reward") : List.of(), List.of(new PveContentLoader.Drop("reward", 1)))));
             var content = new PveContentLoader.Content(List.of(campaign), List.of(
                     new PveContentLoader.Enemy("e", "Enemy", win ? 5 : 10, win ? 0 : 100, 0, "enemy.png")));
             var balance = new UpgradeBalance(21, new UpgradeBalance.StatPercentages(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO),
@@ -95,13 +106,15 @@ class PveServiceTest {
         int victories, defeats;
         long gold;
         List<String> cards = List.of();
+        List<CardReward> rewardEntries = List.of();
         Instant cooldown;
         public CampaignState load(long playerId, String campaignId) { return state; }
         public void saveFormation(long playerId, String campaignId, String currentStageId, List<String> ids, Map<String, CardHp> hp) {
             formationSaved = true; savedHp = Map.copyOf(hp);
         }
         public boolean recordVictory(long p, String c, String s, UUID key, long amount, List<CardReward> rewards, Instant now, Instant until) {
-            victories++; gold += amount; cards = rewards.stream().map(CardReward::cardId).toList(); cooldown = until; return true;
+            victories++; gold += amount; rewardEntries = List.copyOf(rewards);
+            cards = rewards.stream().map(CardReward::cardId).toList(); cooldown = until; return true;
         }
         public void recordDefeat(long p, String c, String s, String previous, Instant now) {
             defeats++;
