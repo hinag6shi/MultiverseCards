@@ -25,10 +25,11 @@ class MenuCommandTest {
         var response = new MenuCommand(service).execute(new CommandContext("tg:22", List.of()));
 
         assertEquals("👤 Ada\n💰 Баланс: 125 коинов", response.text());
-        assertEquals(3, response.keyboard().rows().size());
+        assertEquals(4, response.keyboard().rows().size());
         assertEquals("/profile", response.keyboard().rows().get(0).get(0).commandText());
         assertEquals("/cards", response.keyboard().rows().get(1).get(0).commandText());
         assertEquals("/daily", response.keyboard().rows().get(2).get(0).commandText());
+        assertEquals("/pve", response.keyboard().rows().get(3).get(0).commandText());
         assertEquals(ru.himukai.multiversecards.core.Response.RenderMode.UPDATE, response.renderMode());
     }
 }
