@@ -53,4 +53,31 @@ class PostgresPveCampaignRepositoryIT {
         }
         assertEquals(1,repo.load(1001,"test").stages().get("s1").victories());
     }
+
+    @Test void upgradesExistingVersionThreeSchemaAndPreservesPlayerData() throws Exception {
+        String oldSchema = "pve_upgrade_it_" + UUID.randomUUID().toString().replace("-", "");
+        try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
+            s.execute("CREATE SCHEMA " + oldSchema);
+        }
+        try {
+            Flyway.configure().dataSource(dataSource).schemas(oldSchema).defaultSchema(oldSchema)
+                    .target("3").load().migrate();
+            try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
+                s.execute("INSERT INTO " + oldSchema + ".players(id,name,cash) VALUES(1002,'existing',77)");
+            }
+            Flyway.configure().dataSource(dataSource).schemas(oldSchema).defaultSchema(oldSchema).load().migrate();
+            try (Connection c = dataSource.getConnection(); Statement s = c.createStatement();
+                 var r = s.executeQuery("SELECT p.name,p.cash,(SELECT max(version) FROM " + oldSchema +
+                         ".flyway_schema_history WHERE success) FROM " + oldSchema + ".players p WHERE p.id=1002")) {
+                assertTrue(r.next());
+                assertEquals("existing", r.getString(1));
+                assertEquals(77, r.getLong(2));
+                assertEquals("5", r.getString(3));
+            }
+        } finally {
+            try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
+                s.execute("DROP SCHEMA IF EXISTS " + oldSchema + " CASCADE");
+            }
+        }
+    }
 }
