@@ -9,6 +9,8 @@ import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
 import org.telegram.telegrambots.longpolling.util.TelegramOkHttpClientFactory;
 import ru.himukai.multiversecards.bot.KeyedExecutor;
 import ru.himukai.multiversecards.bot.TelegramBot;
+import ru.himukai.multiversecards.dialogue.DialogueMachine;
+import ru.himukai.multiversecards.dialogue.PostgresDialogueSessionStore;
 import ru.himukai.multiversecards.commands.AboutCommand;
 import ru.himukai.multiversecards.commands.AuthorCommand;
 import ru.himukai.multiversecards.commands.CardsCommand;
@@ -78,6 +80,8 @@ public final class Main {
 
             var playerRepository = new PostgresPlayerRepository(database.dataSource());
             PlayerService players = new DefaultPlayerService(playerRepository, catalog);
+            var dialogueSessionStore = new PostgresDialogueSessionStore(database.dataSource(), mapper);
+            var dialogueMachine = new DialogueMachine(dialogueSessionStore);
             CardUpgradeService cardUpgrades = new CardUpgradeService(playerRepository, upgradeBalance);
             Clock clock = Clock.systemUTC();
             DailyBonusService dailyBonuses = new DailyBonusService(playerRepository, clock,
@@ -100,7 +104,8 @@ public final class Main {
             CommandDispatcher dispatcher = new CommandDispatcher(
                     createRegistry(players, upgradeRules, cardUpgrades,
                             new DailyBonusCommand(dailyBonuses, slotMachine, clock)));
-            try (TelegramBot bot = new TelegramBot(botToken, dispatcher, httpClient, executor, players)) {
+            try (TelegramBot bot = new TelegramBot(botToken, dispatcher, httpClient, executor, players,
+                    dialogueMachine, dialogueSessionStore)) {
                 try (TelegramBotsLongPollingApplication application =
                              new TelegramBotsLongPollingApplication(ObjectMapper::new, () -> httpClient)) {
                     application.registerBot(botToken, bot);
