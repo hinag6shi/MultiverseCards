@@ -1,0 +1,9 @@
+{
+  "enemies": [
+    {"id":"sanrio_hello_kitty_zombie","name":"Зомби Китти","rarity":"ENEMY","hp":70,"st":18,"df":8,"image":"pve/enemies/images/enemy_hello_kitty_zombie.jpg"},
+    {"id":"sanrio_hello_kitty_vampire","name":"Вампир Китти","rarity":"ENEMY","hp":125,"st":27,"df":12,"image":"pve/enemies/images/enemy_hello_kitty_vampire.jpg"},
+    {"id":"sanrio_my_melody_knife","name":"Мелоди с ножом","rarity":"ENEMY","hp":210,"st":39,"df":18,"image":"pve/enemies/images/enemy_my_melody_knife.jpg"},
+    {"id":"sanrio_kuromi_vampire","name":"Вампир Куроми","rarity":"ENEMY","hp":340,"st":55,"df":30,"image":"pve/enemies/images/enemy_kuromi_vampire.jpg"},
+    {"id":"sanrio_kuromi_monster","name":"Монстр Куроми","rarity":"ENEMY","hiddenRarity":"DIVINE","hp":520,"st":78,"df":42,"image":"pve/enemies/images/sanrio_kuromi_monster.jpg"}
+  ]
+}
