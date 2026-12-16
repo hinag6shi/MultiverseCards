@@ -45,3 +45,7 @@ build/
 ### Secrets ###
 .env
 .helpdoc
+
+# Local-only AI work notes
+/docs/
+/DEVELOPMENTS.md
