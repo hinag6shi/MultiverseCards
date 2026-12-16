@@ -1,5 +1,6 @@
 CREATE TABLE dialogue_sessions (
-    user_id BIGINT PRIMARY KEY REFERENCES players(id) ON DELETE CASCADE,
+    -- Telegram users need a persisted registration session before a players row exists.
+    user_id BIGINT PRIMARY KEY,
     state_key VARCHAR(64) NOT NULL,
     context_json JSONB NOT NULL DEFAULT '{}'::jsonb,
     revision BIGINT NOT NULL DEFAULT 0 CHECK (revision >= 0),
