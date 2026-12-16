@@ -129,9 +129,10 @@ required network dependency for Commons because wiki tests use mocked HTTP.
 
 ## Checks and unresolved scope
 
-- Commands: `mvn -B clean verify`; `PVE_POSTGRES_IT=true mvn -B -Djacoco.skip=true -Dtest=PostgresPveCampaignRepositoryIT test`.
+- Commands: `JAVA_HOME=/usr/lib/jvm/java-25-openjdk PATH=/usr/lib/jvm/java-25-openjdk/bin:$PATH mvn -B clean verify`; `PVE_POSTGRES_IT=true mvn -B -Djacoco.skip=true -Dtest=PostgresPveCampaignRepositoryIT test`.
+- Final Java 25 verification: 128 tests, 0 failures/errors/skips. JaCoCo 0.8.14 reported 54% instruction coverage and 44% branch coverage across 87 classes.
 - PostgreSQL 17.11: clean V1–V5 migration and upgrade from an existing V3 schema were exercised in isolated schemas; reward idempotency is covered.
-- Local JaCoCo 0.8.14 reported unsupported class-file major version 71 while instrumenting the local runtime. The build still completed, but local coverage is incomplete; use the CI artifact on the configured Java 25 runner for authoritative coverage.
+- The default local Java is 27; JaCoCo 0.8.14 cannot instrument its class-file major version 71. The final clean verification used the installed Java 25 runtime used by CI, so the coverage figures above are the valid local report.
 - PRs: [#16 wiki client](https://github.com/hinag6shi/MultiverseCards/pull/16), [#17 battle engine](https://github.com/hinag6shi/MultiverseCards/pull/17), [#18 content loader](https://github.com/hinag6shi/MultiverseCards/pull/18), [#19 dialogue FSM](https://github.com/hinag6shi/MultiverseCards/pull/19), [#20 persistence](https://github.com/hinag6shi/MultiverseCards/pull/20), [#21 navigation/orchestration](https://github.com/hinag6shi/MultiverseCards/pull/21).
 - The balance file at [task-5-balance-proposal.md](task-5-balance-proposal.md) is a proposal only and is not loaded by the application.
 - Character gallery remains disabled until three relevant, licensed images per character can be verified; search results and metadata must not be treated as topical approval.
