@@ -14,7 +14,13 @@ import java.util.Set;
 public final class PveContentLoader {
     private PveContentLoader() { }
 
-    public record Enemy(String id, String name, int hp, int st, int df, String image) { }
+    public record Enemy(String id, String name, String rarity, String hiddenRarity,
+                        int hp, int st, int df, String image) {
+        /** Compatibility constructor for programmatic combat fixtures. */
+        public Enemy(String id, String name, int hp, int st, int df, String image) {
+            this(id, name, "ENEMY", null, hp, st, df, image);
+        }
+    }
     public record Drop(String cardId, double probability) { }
     public record Stage(String id, String enemyId, String type, String label,
                         int goldMin, int goldMax, List<String> guaranteedCards, List<Drop> drops) { }
@@ -38,8 +44,16 @@ public final class PveContentLoader {
         JsonNode entries = root.path("enemies");
         require(entries.isArray(), "enemies должен быть массивом");
         List<Enemy> result = new ArrayList<>();
-        for (JsonNode n : entries) result.add(new Enemy(text(n, "id"), text(n, "name"),
-                positive(n, "hp"), nonNegative(n, "st"), nonNegative(n, "df"), text(n, "image")));
+        for (JsonNode n : entries) {
+            String rarity = text(n, "rarity");
+            require(rarity.equals("ENEMY"), "редкость отображения врага должна быть ENEMY");
+            JsonNode hidden = n.get("hiddenRarity");
+            String hiddenRarity = hidden == null ? null : hidden.asText();
+            if (hidden != null) require(hidden.isTextual() && Set.of("COMMON", "UNCOMMON", "RARE", "EPIC", "MYTHIC", "LEGENDARY", "DIVINE").contains(hiddenRarity),
+                    "hiddenRarity должен быть допустимой скрытой редкостью");
+            result.add(new Enemy(text(n, "id"), text(n, "name"), rarity, hiddenRarity,
+                    positive(n, "hp"), nonNegative(n, "st"), nonNegative(n, "df"), text(n, "image")));
+        }
         return result;
     }
 
