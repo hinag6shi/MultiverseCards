@@ -107,12 +107,27 @@ class PostgresPveCampaignRepositoryIT {
                 assertTrue(r.next());
                 assertEquals("existing", r.getString(1));
                 assertEquals(77, r.getLong(2));
-                assertEquals("5", r.getString(3));
+                assertEquals("6", r.getString(3));
             }
         } finally {
             try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
                 s.execute("DROP SCHEMA IF EXISTS " + oldSchema + " CASCADE");
             }
         }
+    }
+
+    @Test void dailyBonusReminderIsReservedAtMostOncePerDay() throws Exception {
+        Instant now = Instant.parse("2026-12-16T18:00:00Z");
+        try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
+            s.execute("INSERT INTO players(id,name,cash) VALUES(1004,'reminder',0)");
+            s.execute("UPDATE players SET daily_bonus_available_at='2026-12-16T17:59:00Z' WHERE id=1004");
+        }
+
+        var repo = new ru.himukai.multiversecards.infra.db.PostgresPlayerRepository(dataSource);
+        assertEquals(List.of(new ru.himukai.multiversecards.domain.player.PlayerId(1004)),
+                repo.reserveDailyBonusReminders(now));
+        assertTrue(repo.reserveDailyBonusReminders(now.plusSeconds(60)).isEmpty());
+        assertEquals(List.of(new ru.himukai.multiversecards.domain.player.PlayerId(1004)),
+                repo.reserveDailyBonusReminders(now.plusSeconds(24 * 60 * 60)));
     }
 }

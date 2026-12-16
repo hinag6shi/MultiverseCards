@@ -14,12 +14,14 @@ import ru.himukai.multiversecards.domain.player.OwnedCard;
 import ru.himukai.multiversecards.domain.player.Player;
 import ru.himukai.multiversecards.domain.player.PlayerId;
 import ru.himukai.multiversecards.service.PlayerService;
+import ru.himukai.multiversecards.wiki.CharacterInfo;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.net.URI;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -60,6 +62,22 @@ class CardsCommandTest {
         assertEquals("/upgrade ui rare", rareResponse.keyboard().rows().get(0).get(0).commandText());
         text = command.execute(new CommandContext("tg:1", List.of("view", "divine"))).text();
         assertTrue(text.contains("100 коинов / 2 осколков"));
+    }
+
+    @Test
+    void opensSourcedCharacterDescriptionFromCardViewAndReturnsToCard() {
+        OwnedCard card = card("hello", Rarity.COMMON, Boosts.NONE);
+        CardsCommand command = new CardsCommand(playerService(playerWith(card)), upgradeRules(),
+                name -> Optional.of(new CharacterInfo("Test character", "Описание персонажа.",
+                        URI.create("https://en.wikipedia.org/wiki/Test_character"), "en")));
+
+        var cardResponse = command.execute(new CommandContext("tg:1", List.of("view", "hello")));
+        assertEquals("/cards character hello", cardResponse.keyboard().rows().get(1).getFirst().commandText());
+        var info = command.execute(new CommandContext("tg:1", List.of("character", "hello")));
+
+        assertTrue(info.text().contains("Описание персонажа."));
+        assertTrue(info.text().contains("Источник: Wikipedia (EN)"));
+        assertEquals("/cards view hello", info.keyboard().rows().getFirst().getFirst().commandText());
     }
 
     @Test
