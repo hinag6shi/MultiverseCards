@@ -36,10 +36,32 @@ class PveCommandTest {
 
     @Test void stageTilesShowEnemySeparatelyAndPaginate() {
         Fixture f = new Fixture();
+        f.repo.state = new PveCampaignRepository.CampaignState(null, List.of(), Map.of(), Map.of(
+                "s1", new PveCampaignRepository.StageState(1, null, false)));
         var response = f.command.execute(new CommandContext("tg:44", List.of("campaign", "c", "0")));
         assertEquals(12, response.keyboard().rows().size()); // ten tiles, arrow row, back row
+        assertTrue(response.keyboard().rows().getFirst().getFirst().label().startsWith("✅"));
+        assertTrue(response.keyboard().rows().get(1).getFirst().label().startsWith("🔓"));
         assertTrue(response.keyboard().rows().getFirst().getFirst().label().contains("ENEMY: Monster"));
         assertEquals("/pve campaign c 1", response.keyboard().rows().get(10).getLast().commandText());
+    }
+
+    @Test void victoryOffersDirectNavigationToNextStage() {
+        Fixture f = new Fixture();
+        f.command.execute(new CommandContext("tg:44", List.of("pick", "c", "s1", "a")));
+        f.command.execute(new CommandContext("tg:44", List.of("pick", "c", "s1", "b")));
+
+        var result = f.command.execute(new CommandContext("tg:44", List.of("fight", "c", "s1")));
+
+        assertTrue(result.text().contains("🏆 Победа"));
+        assertEquals("/pve prepare c s2", result.keyboard().rows().getFirst().getFirst().commandText());
+        assertTrue(result.animationFrames().getFirst().contains("HP 1 · ST 0 · DF 0"));
+        assertTrue(result.animationFrames().getFirst().contains("HP 10/10 · ST 10 · DF 0"));
+        assertTrue(result.animationFrames().getLast().contains("Раунд 1"));
+        assertTrue(result.animationFrames().getLast().contains("HP: 0/1"));
+        var stages = f.command.execute(new CommandContext("tg:44", List.of("campaign", "c", "0")));
+        assertTrue(stages.keyboard().rows().getFirst().getFirst().label().startsWith("✅"));
+        assertTrue(stages.keyboard().rows().get(1).getFirst().label().startsWith("🔓"));
     }
 
     @Test void onlyExactNumberOfOwnedCardsCanStart() {
@@ -69,7 +91,8 @@ class PveCommandTest {
             var balance = new UpgradeBalance(21, new UpgradeBalance.StatPercentages(zero, zero, zero),
                     new UpgradeBalance.GoldCost(0, 0, 0), Arrays.stream(Rarity.values()).collect(java.util.stream.Collectors.toMap(r -> r, r -> 0)), 1);
             var service = new PveService(content, repo, players, new UpgradeRules(balance), new BattleEngine(), new Random(2));
-            command = new PveCommand(content, repo, players, service, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+            command = new PveCommand(content, repo, players, service, new UpgradeRules(balance),
+                    Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         }
         private static OwnedCard owned(String id) { return OwnedCard.fresh(new CardTemplate(new TemplateId(id), id, "World", Rarity.COMMON, new Stats(10, 10, 0), false), Instant.EPOCH); }
     }
@@ -81,7 +104,16 @@ class PveCommandTest {
         public void saveFormation(long playerId, String campaignId, String currentStageId, List<String> cards, Map<String, CardHp> hp) {
             state = new CampaignState(currentStageId, cards, hp, Map.of());
         }
-        public boolean recordVictory(long playerId, String campaignId, String stageId, String nextStageId, UUID rewardKey, long gold, List<CardReward> cards, Instant now, Instant cooldownUntil) { victories++; return true; }
+        public boolean recordVictory(long playerId, String campaignId, String stageId, String nextStageId, UUID rewardKey, long gold, List<CardReward> cards, Instant now, Instant cooldownUntil) {
+            victories++;
+            var stages = new HashMap<>(state == null ? Map.<String, StageState>of() : state.stages());
+            var previous = stages.get(stageId);
+            stages.put(stageId, new StageState(previous == null ? 1 : previous.victories() + 1,
+                    cooldownUntil, false));
+            state = new CampaignState(stageId, state == null ? List.of() : state.formation(),
+                    state == null ? Map.of() : state.cardHp(), stages);
+            return true;
+        }
         public void recordDefeat(long playerId, String campaignId, String stageId, String precedingStageId, Instant now) { }
     }
 }

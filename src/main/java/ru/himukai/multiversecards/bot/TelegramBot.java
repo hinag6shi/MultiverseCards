@@ -78,6 +78,11 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         this.dialogueSessions = dialogueSessions;
     }
 
+    public void sendDailyBonusReminder(PlayerId playerId) {
+        sendNew(String.valueOf(playerId.value()),
+                "Ежедневный бонус доступен! Загляни за наградой: /daily", null);
+    }
+
     /**
      * Long polling приносит сюда апдейты, а мы раскладываем их по очередям игроков
      * БД и запросы к Telegram уже выполняются внутри очереди
@@ -186,6 +191,11 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         String chat = String.valueOf(chatId);
         InlineKeyboardMarkup markup = toMarkup(response.keyboard());
 
+        if (!response.animationFrames().isEmpty()) {
+            animateResponse(chat, sourceMessage, response, markup);
+            return;
+        }
+
         if (isStartCommand(text)) {
             sendNew(chat, response.text(), markup);
             Response menu = dispatcher.handle(USER_ID_PREFIX + userId, "/menu", chatId);
@@ -218,6 +228,43 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         }
 
         sendNew(chat, response.text(), markup);
+    }
+
+    private void animateResponse(String chatId, MaybeInaccessibleMessage sourceMessage,
+                                 Response response, InlineKeyboardMarkup finalMarkup) {
+        List<String> frames = response.animationFrames();
+        Message target = null;
+        int nextFrame = 0;
+        if (sourceMessage instanceof Message source && source.getFrom() != null
+                && source.getFrom().getIsBot() && source.hasText()
+                && tryEdit(chatId, source, frames.getFirst(), null)) {
+            target = source;
+            nextFrame = 1;
+        } else {
+            if (sourceMessage instanceof Message source && source.getFrom() != null && source.getFrom().getIsBot()) {
+                deleteSourceMessage(chatId, source);
+            }
+            target = sendNewMessage(chatId, frames.getFirst(), null);
+            nextFrame = 1;
+        }
+
+        for (int i = nextFrame; i < frames.size(); i++) {
+            pause(response.animationDelayMillis());
+            if (Thread.currentThread().isInterrupted()) break;
+            if (target != null && tryEdit(chatId, target, frames.get(i), null)) continue;
+            target = sendNewMessage(chatId, frames.get(i), null);
+        }
+
+        if (target != null && tryEdit(chatId, target, response.text(), finalMarkup)) return;
+        sendNew(chatId, response.text(), finalMarkup);
+    }
+
+    private void pause(int millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void beginNameWait(long chatId, long userId, boolean rename) {
@@ -370,6 +417,10 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     }
 
     private void sendNew(String chatId, String text, InlineKeyboardMarkup markup) {
+        sendNewMessage(chatId, text, markup);
+    }
+
+    private Message sendNewMessage(String chatId, String text, InlineKeyboardMarkup markup) {
         try {
             SendMessage message = SendMessage.builder()
                     .chatId(chatId)
@@ -378,9 +429,10 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
                     .replyMarkup(markup)
                     .build();
 
-            client.execute(message);
+            return client.execute(message);
         } catch (Exception e) {
             log.error("Не удалось отправить ответ в чат {}", chatId, e);
+            return null;
         }
     }
 

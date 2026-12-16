@@ -40,6 +40,7 @@ import ru.himukai.multiversecards.service.DefaultCardCatalog;
 import ru.himukai.multiversecards.service.DefaultPlayerService;
 import ru.himukai.multiversecards.service.PlayerService;
 import ru.himukai.multiversecards.service.DailyBonusService;
+import ru.himukai.multiversecards.service.DailyBonusReminderService;
 import ru.himukai.multiversecards.service.SlotMachine;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.meta.api.methods.send.SendDice;
@@ -113,14 +114,18 @@ public final class Main {
             CommandDispatcher dispatcher = new CommandDispatcher(
                     createRegistry(players, upgradeRules, cardUpgrades,
                             new DailyBonusCommand(dailyBonuses, slotMachine, clock),
-                            new PveCommand(pveContent, pveRepository, players, pveService, clock)));
+                            new PveCommand(pveContent, pveRepository, players, pveService, upgradeRules, clock)));
             try (TelegramBot bot = new TelegramBot(botToken, dispatcher, httpClient, executor, players,
                     dialogueMachine, dialogueSessionStore)) {
                 try (TelegramBotsLongPollingApplication application =
                              new TelegramBotsLongPollingApplication(ObjectMapper::new, () -> httpClient)) {
                     application.registerBot(botToken, bot);
-                    log.info("Бот запущен");
-                    Thread.currentThread().join();
+                    try (DailyBonusReminderService reminders = new DailyBonusReminderService(
+                            playerRepository, clock, bot::sendDailyBonusReminder)) {
+                        reminders.start();
+                        log.info("Бот запущен");
+                        Thread.currentThread().join();
+                    }
                 }
             }
         }

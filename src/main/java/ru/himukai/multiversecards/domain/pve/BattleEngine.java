@@ -1,6 +1,7 @@
 package ru.himukai.multiversecards.domain.pve;
 
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.random.RandomGenerator;
@@ -22,43 +23,63 @@ public final class BattleEngine {
         int enemyHp = enemy.hp();
         boolean squadFirst = random.nextBoolean();
         int rounds = 0;
+        List<BattleRound> roundLog = new ArrayList<>();
 
         while (enemyHp > 0 && hp.values().stream().anyMatch(value -> value > 0) && rounds < MAX_ROUNDS) {
             rounds++;
+            Attempt squadAttack = Attempt.skipped();
+            Attempt enemyAttack = Attempt.skipped();
             if (squadFirst) {
-                enemyHp = squadAttack(squad, hp, enemyHp, enemy.df(), random);
-                if (enemyHp > 0) attackSquad(squad, hp, enemy.st(), random);
+                squadAttack = squadAttack(squad, hp, enemyHp, enemy.df(), random);
+                enemyHp -= squadAttack.damage();
+                if (enemyHp > 0) enemyAttack = attackSquad(squad, hp, enemy.st(), random);
             } else {
-                attackSquad(squad, hp, enemy.st(), random);
+                enemyAttack = attackSquad(squad, hp, enemy.st(), random);
                 if (hp.values().stream().anyMatch(value -> value > 0)) {
-                    enemyHp = squadAttack(squad, hp, enemyHp, enemy.df(), random);
+                    squadAttack = squadAttack(squad, hp, enemyHp, enemy.df(), random);
+                    enemyHp -= squadAttack.damage();
                 }
             }
+            roundLog.add(new BattleRound(rounds, squadFirst, enemyHp,
+                    squadAttack.performed(), squadAttack.missed(), squadAttack.damage(),
+                    enemyAttack.performed(), enemyAttack.missed(), hp, enemyAttack.cardDamage()));
         }
         // A pathological RNG can miss forever; fail closed so simulations always terminate and grant no win.
         BattleOutcome outcome = enemyHp == 0 ? BattleOutcome.VICTORY : BattleOutcome.DEFEAT;
-        return new BattleResult(outcome, hp, enemyHp, rounds);
+        return new BattleResult(outcome, hp, enemyHp, rounds, roundLog);
     }
 
-    private int squadAttack(List<BattleCard> squad, Map<String, Integer> hp, int enemyHp, int enemyDf,
-                            RandomGenerator random) {
-        if (misses(random)) return enemyHp;
+    private Attempt squadAttack(List<BattleCard> squad, Map<String, Integer> hp, int enemyHp, int enemyDf,
+                                RandomGenerator random) {
+        if (misses(random)) return new Attempt(true, true, 0, Map.of());
         int totalSt = squad.stream().filter(card -> hp.get(card.cardId()) > 0).mapToInt(BattleCard::st).sum();
-        return Math.max(0, enemyHp - Math.max(1, totalSt - enemyDf));
+        int damage = Math.min(enemyHp, Math.max(1, totalSt - enemyDf));
+        return new Attempt(true, false, damage, Map.of());
     }
 
-    private void attackSquad(List<BattleCard> squad, Map<String, Integer> hp, int enemySt, RandomGenerator random) {
-        if (misses(random)) return;
+    private Attempt attackSquad(List<BattleCard> squad, Map<String, Integer> hp, int enemySt, RandomGenerator random) {
+        if (misses(random)) return new Attempt(true, true, 0, Map.of());
+        Map<String, Integer> damageByCard = new HashMap<>();
         for (BattleCard card : squad) {
             int currentHp = hp.get(card.cardId());
             if (currentHp > 0) {
                 int damage = Math.max(1, enemySt - card.df());
-                hp.put(card.cardId(), Math.max(0, currentHp - damage));
+                int appliedDamage = Math.min(currentHp, damage);
+                hp.put(card.cardId(), currentHp - appliedDamage);
+                damageByCard.put(card.cardId(), appliedDamage);
             }
         }
+        return new Attempt(true, false, damageByCard.values().stream().mapToInt(Integer::intValue).sum(), damageByCard);
     }
 
     private boolean misses(RandomGenerator random) {
         return random.nextDouble() < MISS_CHANCE;
+    }
+
+    private record Attempt(boolean performed, boolean missed, int damage, Map<String, Integer> cardDamage) {
+        private Attempt {
+            cardDamage = Map.copyOf(cardDamage);
+        }
+        private static Attempt skipped() { return new Attempt(false, false, 0, Map.of()); }
     }
 }
