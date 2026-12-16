@@ -24,7 +24,8 @@ public final class MenuCommand implements Command {
         Keyboard keyboard = new Keyboard(List.of(
                 List.of(Button.command("👤 Профиль", "profile")),
                 List.of(Button.command("🗂 Коллекция", "cards")),
-                List.of(Button.command("🎁 Ежедневный бонус", "daily"))));
+                List.of(Button.command("🎁 Ежедневный бонус", "daily")),
+                List.of(Button.command("⚔️ PvE-кампании", "pve"))));
         return Response.update("👤 " + escape(p.name())
                 + "\n💰 Баланс: " + p.cash() + " коинов", keyboard);
     }
