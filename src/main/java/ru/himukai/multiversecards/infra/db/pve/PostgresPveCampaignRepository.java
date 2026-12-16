@@ -49,13 +49,18 @@ public final class PostgresPveCampaignRepository implements PveCampaignRepositor
         }catch(Exception e){c.rollback();throw e;}}catch(Exception e){throw failure("save formation",e);}
     }
 
-    @Override public boolean recordVictory(long playerId,String campaignId,String stageId,UUID rewardKey,long gold,List<CardReward> cards,Instant now,Instant cooldownUntil) {
+    @Override public boolean recordVictory(long playerId,String campaignId,String stageId,String nextStageId,UUID rewardKey,long gold,List<CardReward> cards,Instant now,Instant cooldownUntil) {
         if(gold<0)throw new IllegalArgumentException("Negative gold");
         try(Connection c=dataSource.getConnection()){c.setAutoCommit(false);try{
             try(PreparedStatement p=c.prepareStatement("INSERT INTO pve_reward_claims(player_id,reward_key,campaign_id,stage_id) VALUES(?,?,?,?) ON CONFLICT DO NOTHING")){p.setLong(1,playerId);p.setObject(2,rewardKey);p.setString(3,campaignId);p.setString(4,stageId);if(p.executeUpdate()==0){c.rollback();return false;}}
             try(PreparedStatement p=c.prepareStatement("UPDATE players SET cash=cash+? WHERE id=? AND cash<=?")){p.setLong(1,gold);p.setLong(2,playerId);p.setLong(3,Long.MAX_VALUE-gold);if(p.executeUpdate()!=1)throw new SQLException("Player missing or gold overflow");}
             for(CardReward card:cards)try(PreparedStatement p=c.prepareStatement("INSERT INTO player_cards(player_id,template_id,shards) VALUES(?,?,?) ON CONFLICT(player_id,template_id) DO UPDATE SET shards=player_cards.shards+EXCLUDED.shards WHERE player_cards.shards<=?")){p.setLong(1,playerId);p.setString(2,card.cardId());p.setInt(3,card.duplicateShards());p.setInt(4,Integer.MAX_VALUE-card.duplicateShards());if(p.executeUpdate()!=1)throw new SQLException("Card missing from catalog or shard overflow: "+card.cardId());}
             try(PreparedStatement p=c.prepareStatement("INSERT INTO pve_stage_progress(player_id,campaign_id,stage_id,victories,cooldown_until) VALUES(?,?,?,1,?) ON CONFLICT(player_id,campaign_id,stage_id) DO UPDATE SET victories=CASE WHEN pve_stage_progress.victories>=5 THEN 1 ELSE pve_stage_progress.victories+1 END,cooldown_until=CASE WHEN pve_stage_progress.victories>=4 THEN EXCLUDED.cooldown_until ELSE pve_stage_progress.cooldown_until END,locked_after_loss=FALSE")){p.setLong(1,playerId);p.setString(2,campaignId);p.setString(3,stageId);p.setObject(4,cooldownUntil==null?null:cooldownUntil.atOffset(ZoneOffset.UTC));p.executeUpdate();}
+            if (nextStageId != null) {
+                try (PreparedStatement p = c.prepareStatement("UPDATE pve_stage_progress SET locked_after_loss=FALSE WHERE player_id=? AND campaign_id=? AND stage_id=?")) {
+                    p.setLong(1, playerId); p.setString(2, campaignId); p.setString(3, nextStageId); p.executeUpdate();
+                }
+            }
             try(PreparedStatement p=c.prepareStatement("UPDATE pve_campaign_progress SET current_stage_id=? WHERE player_id=? AND campaign_id=?")){p.setString(1,stageId);p.setLong(2,playerId);p.setString(3,campaignId);p.executeUpdate();}
             c.commit();return true;
         }catch(Exception e){c.rollback();throw e;}}catch(Exception e){throw failure("record victory",e);}

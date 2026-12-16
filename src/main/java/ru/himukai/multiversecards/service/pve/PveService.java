@@ -86,7 +86,8 @@ public final class PveService {
             boolean duplicate = !alreadyOwned.add(id);
             return new PveCampaignRepository.CardReward(id, duplicate ? upgrades.shardsPerDuplicate() : 0);
         }).toList();
-        if (!campaigns.recordVictory(playerId, campaignId, stageId, UUID.randomUUID(), gold, cardRewards, now, cooldown)) {
+        String nextStageId = nextStage(campaign.stages(), stageId);
+        if (!campaigns.recordVictory(playerId, campaignId, stageId, nextStageId, UUID.randomUUID(), gold, cardRewards, now, cooldown)) {
             throw new IllegalStateException("Награда за этот бой уже была выдана");
         }
         return result;
@@ -106,6 +107,11 @@ public final class PveService {
 
     private static String previousStage(List<PveContentLoader.Stage> stages, String stageId) {
         for (int i = 1; i < stages.size(); i++) if (stages.get(i).id().equals(stageId)) return stages.get(i - 1).id();
+        return null;
+    }
+
+    private static String nextStage(List<PveContentLoader.Stage> stages, String stageId) {
+        for (int i = 0; i + 1 < stages.size(); i++) if (stages.get(i).id().equals(stageId)) return stages.get(i + 1).id();
         return null;
     }
 

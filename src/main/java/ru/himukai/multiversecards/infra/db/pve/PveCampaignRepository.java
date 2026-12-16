@@ -9,7 +9,7 @@ public interface PveCampaignRepository {
     CampaignState load(long playerId, String campaignId);
     void saveFormation(long playerId, String campaignId, String currentStageId,
                        List<String> cardIds, Map<String, CardHp> cardHp);
-    boolean recordVictory(long playerId, String campaignId, String stageId, UUID rewardKey,
+    boolean recordVictory(long playerId, String campaignId, String stageId, String nextStageId, UUID rewardKey,
                           long gold, List<CardReward> cards, Instant now, Instant cooldownUntil);
     void recordDefeat(long playerId, String campaignId, String stageId,
                       String precedingStageId, Instant now);
