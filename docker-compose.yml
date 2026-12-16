@@ -17,5 +17,21 @@ services:
       retries: 10
       start_period: 5s
 
+  bot:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - maven-cache:/root/.m2
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  maven-cache:
