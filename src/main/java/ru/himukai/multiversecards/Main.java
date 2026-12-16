@@ -9,6 +9,8 @@ import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
 import org.telegram.telegrambots.longpolling.util.TelegramOkHttpClientFactory;
 import ru.himukai.multiversecards.bot.KeyedExecutor;
 import ru.himukai.multiversecards.bot.TelegramBot;
+import ru.himukai.multiversecards.dialogue.DialogueMachine;
+import ru.himukai.multiversecards.dialogue.PostgresDialogueSessionStore;
 import ru.himukai.multiversecards.commands.AboutCommand;
 import ru.himukai.multiversecards.commands.AuthorCommand;
 import ru.himukai.multiversecards.commands.CardsCommand;
@@ -19,14 +21,19 @@ import ru.himukai.multiversecards.commands.UpgradeCommand;
 import ru.himukai.multiversecards.commands.MenuCommand;
 import ru.himukai.multiversecards.commands.ProfileCommand;
 import ru.himukai.multiversecards.commands.DailyBonusCommand;
+import ru.himukai.multiversecards.commands.pve.PveCommand;
 import ru.himukai.multiversecards.core.CommandDispatcher;
 import ru.himukai.multiversecards.core.CommandRegistry;
 import ru.himukai.multiversecards.domain.card.UpgradeRules;
 import ru.himukai.multiversecards.infra.config.CardJsonLoader;
 import ru.himukai.multiversecards.infra.config.UpgradeBalanceLoader;
+import ru.himukai.multiversecards.infra.config.pve.PveContentLoader;
 import ru.himukai.multiversecards.infra.db.Database;
 import ru.himukai.multiversecards.infra.db.PostgresCardTemplateRepository;
 import ru.himukai.multiversecards.infra.db.PostgresPlayerRepository;
+import ru.himukai.multiversecards.infra.db.pve.PostgresPveCampaignRepository;
+import ru.himukai.multiversecards.domain.pve.BattleEngine;
+import ru.himukai.multiversecards.service.pve.PveService;
 import ru.himukai.multiversecards.service.CardCatalog;
 import ru.himukai.multiversecards.service.CardUpgradeService;
 import ru.himukai.multiversecards.service.DefaultCardCatalog;
@@ -78,6 +85,12 @@ public final class Main {
 
             var playerRepository = new PostgresPlayerRepository(database.dataSource());
             PlayerService players = new DefaultPlayerService(playerRepository, catalog);
+            var pveContent = loadPveContent(mapper, templates);
+            var pveRepository = new PostgresPveCampaignRepository(database.dataSource());
+            var pveService = new PveService(pveContent, pveRepository, players, upgradeRules,
+                    new BattleEngine(), ThreadLocalRandom.current());
+            var dialogueSessionStore = new PostgresDialogueSessionStore(database.dataSource(), mapper);
+            var dialogueMachine = new DialogueMachine(dialogueSessionStore);
             CardUpgradeService cardUpgrades = new CardUpgradeService(playerRepository, upgradeBalance);
             Clock clock = Clock.systemUTC();
             DailyBonusService dailyBonuses = new DailyBonusService(playerRepository, clock,
@@ -99,8 +112,10 @@ public final class Main {
             };
             CommandDispatcher dispatcher = new CommandDispatcher(
                     createRegistry(players, upgradeRules, cardUpgrades,
-                            new DailyBonusCommand(dailyBonuses, slotMachine, clock)));
-            try (TelegramBot bot = new TelegramBot(botToken, dispatcher, httpClient, executor, players)) {
+                            new DailyBonusCommand(dailyBonuses, slotMachine, clock),
+                            new PveCommand(pveContent, pveRepository, players, pveService, clock)));
+            try (TelegramBot bot = new TelegramBot(botToken, dispatcher, httpClient, executor, players,
+                    dialogueMachine, dialogueSessionStore)) {
                 try (TelegramBotsLongPollingApplication application =
                              new TelegramBotsLongPollingApplication(ObjectMapper::new, () -> httpClient)) {
                     application.registerBot(botToken, bot);
@@ -112,7 +127,8 @@ public final class Main {
     }
 
     private static CommandRegistry createRegistry(PlayerService players, UpgradeRules upgradeRules,
-                                                 CardUpgradeService cardUpgrades, DailyBonusCommand dailyBonus) {
+                                                 CardUpgradeService cardUpgrades, DailyBonusCommand dailyBonus,
+                                                 PveCommand pve) {
         CommandRegistry registry = new CommandRegistry();
         return registry.register(
                 new HelpCommand(registry, players),
@@ -124,8 +140,24 @@ public final class Main {
                 new StartCommand(players),
                 new MenuCommand(players),
                 new ProfileCommand(players),
-                dailyBonus
+                dailyBonus,
+                pve
         );
+    }
+
+    private static PveContentLoader.Content loadPveContent(ObjectMapper mapper,
+                                                            java.util.List<ru.himukai.multiversecards.domain.card.CardTemplate> templates) throws java.io.IOException {
+        try (var campaign = resource("pve/campaigns/sanrio.json");
+             var enemies = resource("pve/enemies/enemies.json")) {
+            return PveContentLoader.load(campaign, enemies,
+                    templates.stream().map(card -> card.id().value()).collect(java.util.stream.Collectors.toSet()), mapper);
+        }
+    }
+
+    private static java.io.InputStream resource(String name) {
+        var stream = Main.class.getClassLoader().getResourceAsStream(name);
+        if (stream == null) throw new IllegalStateException("PvE resource not found: " + name);
+        return stream;
     }
 
     private static OkHttpClient createHttpClient(Dotenv env) {
