@@ -1,9 +1,11 @@
 # Sanrio PvE balance proposal (not active game data)
 
-Status: **proposal only; do not load this file as campaign content**. No
-character enemy artwork has been selected or cleared for use. The proposal is
-based on the current Sanrio card stats and a two-card starter squad; all values
-below need player approval before moving them to `src/main/resources/pve/`.
+Status: **proposal only; do not load this file as campaign content**. Enemy-art
+candidates supplied by the user are stored under
+`src/main/resources/pve/enemies/images/`; they are not yet referenced by enemy
+JSON. The proposal is based on the current Sanrio card stats and a two-card
+starter squad; all values below need player approval before moving them to
+`src/main/resources/pve/` campaign data.
 
 ## Proposed shape
 
