@@ -112,7 +112,7 @@ class PveServiceTest {
         public void saveFormation(long playerId, String campaignId, String currentStageId, List<String> ids, Map<String, CardHp> hp) {
             formationSaved = true; savedHp = Map.copyOf(hp);
         }
-        public boolean recordVictory(long p, String c, String s, UUID key, long amount, List<CardReward> rewards, Instant now, Instant until) {
+        public boolean recordVictory(long p, String c, String s, String next, UUID key, long amount, List<CardReward> rewards, Instant now, Instant until) {
             victories++; gold += amount; rewardEntries = List.copyOf(rewards);
             cards = rewards.stream().map(CardReward::cardId).toList(); cooldown = until; return true;
         }

@@ -81,7 +81,7 @@ class PveCommandTest {
         public void saveFormation(long playerId, String campaignId, String currentStageId, List<String> cards, Map<String, CardHp> hp) {
             state = new CampaignState(currentStageId, cards, hp, Map.of());
         }
-        public boolean recordVictory(long playerId, String campaignId, String stageId, UUID rewardKey, long gold, List<CardReward> cards, Instant now, Instant cooldownUntil) { victories++; return true; }
+        public boolean recordVictory(long playerId, String campaignId, String stageId, String nextStageId, UUID rewardKey, long gold, List<CardReward> cards, Instant now, Instant cooldownUntil) { victories++; return true; }
         public void recordDefeat(long playerId, String campaignId, String stageId, String precedingStageId, Instant now) { }
     }
 }
