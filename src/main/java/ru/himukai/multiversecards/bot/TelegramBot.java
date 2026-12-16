@@ -98,9 +98,10 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
             String queryId = query.getId();
             String data = query.getData();
 
+            // Confirm before enqueueing the player action. A long-running action
+            // (for example the animated PvE battle) must not expire the callback.
+            answerCallback(queryId);
             executor.submit(userId, () -> {
-                answerCallback(queryId);
-
                 if (data != null && message != null) {
                     reply(
                             message.getChatId(),
