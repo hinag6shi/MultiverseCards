@@ -23,6 +23,11 @@ class BattleEngineTest {
         assertEquals(1, result.rounds());
         assertEquals(10, result.remainingCardHp().get("a"));
         assertEquals(0, result.remainingCardHp().get("b"));
+        var round = result.roundLog().getFirst();
+        assertTrue(round.squadFirst());
+        assertEquals(4, round.squadDamage());
+        assertFalse(round.enemyAttackPerformed());
+        assertEquals(0, round.enemyHp());
     }
 
     @Test
@@ -35,6 +40,13 @@ class BattleEngineTest {
         assertEquals(0, result.remainingCardHp().get("fragile"));
         assertEquals(5, result.remainingCardHp().get("survivor"));
         assertEquals(0, result.remainingEnemyHp());
+        var round = result.roundLog().getFirst();
+        assertFalse(round.squadFirst());
+        assertTrue(round.enemyAttackPerformed());
+        assertEquals(3, round.cardDamage().get("fragile"));
+        assertEquals(3, round.cardDamage().get("survivor"));
+        assertEquals(0, round.remainingCardHp().get("fragile"));
+        assertEquals(5, round.remainingCardHp().get("survivor"));
     }
 
     @Test

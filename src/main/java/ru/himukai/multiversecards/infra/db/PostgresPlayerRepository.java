@@ -73,6 +73,13 @@ public final class PostgresPlayerRepository implements PlayerRepository {
             SET cash = cash + ?, daily_bonus_available = FALSE, daily_bonus_available_at = ?
             WHERE id = ? AND daily_bonus_available = TRUE AND cash <= ?
             """;
+    private static final String RESERVE_DAILY_REMINDERS = """
+            UPDATE players
+            SET daily_bonus_reminded_at = ?
+            WHERE daily_bonus_available_at <= ?
+              AND (daily_bonus_reminded_at IS NULL OR daily_bonus_reminded_at <= ?)
+            RETURNING id
+            """;
 
     /** После апгрейда меняются усиления и осколки, а дата получения остаётся прежней */
     private static final String UPSERT_CARD = """
@@ -312,6 +319,24 @@ public final class PostgresPlayerRepository implements PlayerRepository {
             return ps.executeUpdate() == 1;
         } catch (SQLException e) {
             throw new IllegalStateException("Не удалось начислить ежедневный бонус игроку " + playerId.value(), e);
+        }
+    }
+
+    @Override
+    public List<PlayerId> reserveDailyBonusReminders(Instant now) {
+        Instant reminderCutoff = now.minusSeconds(24 * 60 * 60);
+        List<PlayerId> recipients = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(RESERVE_DAILY_REMINDERS)) {
+            ps.setObject(1, now.atOffset(ZoneOffset.UTC));
+            ps.setObject(2, now.atOffset(ZoneOffset.UTC));
+            ps.setObject(3, reminderCutoff.atOffset(ZoneOffset.UTC));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) recipients.add(new PlayerId(rs.getLong("id")));
+            }
+            return List.copyOf(recipients);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Не удалось выбрать получателей напоминания о бонусе", e);
         }
     }
 
