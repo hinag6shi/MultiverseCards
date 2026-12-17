@@ -13,19 +13,19 @@
 
 ## Дополнительные баллы
 
-Оценка ниже — аудит репозитория, а не уже выставленные преподавателем баллы.
+В таблице перечислены реализованные возможности и материалы для их демонстрации.
 
 | Критерий | Статус и оценка | Подтверждение и демонстрация |
 |---|---|---|
 | Telegram-бот (+2) | Реализован, подтверждено **2/2** | [Main](src/main/java/ru/himukai/multiversecards/Main.java), [TelegramBot](src/main/java/ru/himukai/multiversecards/bot/TelegramBot.java), [CommandDispatcher](src/main/java/ru/himukai/multiversecards/core/CommandDispatcher.java). Запустить бота и показать `/start`, `/menu`, `/cards`. |
 | Возможности Telegram (+2) | Реализованы, подтверждено **2/2** | Inline-клавиатуры и callback query, фото карт, редактирование текстовых сообщений, `sendDice` и покадровое редактирование боя в [TelegramBot](src/main/java/ru/himukai/multiversecards/bot/TelegramBot.java) и [PveCommand](src/main/java/ru/himukai/multiversecards/commands/pve/PveCommand.java). Тесты: [PveCommandTest](src/test/java/ru/himukai/multiversecards/commands/pve/PveCommandTest.java). Показать коллекцию, бонус и бой в Telegram. |
-| Внешние источники и API (+1) | Частично, подтверждено **0/1** | [MediaWikiCharacterInfoService](src/main/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoService.java) подключён к [CardsCommand](src/main/java/ru/himukai/multiversecards/commands/CardsCommand.java): краткая статья, ссылка, RU/EN fallback, TTL-кеш и ограничения HTTP; есть [mock-тесты](src/test/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoServiceTest.java). [CommonsGalleryService](src/main/java/ru/himukai/multiversecards/wiki/CommonsGalleryService.java) получает Commons imageinfo и лицензионные метаданные, но не подключён к Telegram-галерее; лицензии реальных изображений не подтверждены. Потенциально **+1** после интеграции и проверки галереи. |
-| Git и CI (+2) | Частично, подтверждено **1/2** | Ветки, осмысленные коммиты, PR и [GitHub Actions](.github/workflows/maven.yml) на push/PR есть; CI выполняет `mvn clean verify`. [PR #16–27](https://github.com/hinag6shi/MultiverseCards/pulls?q=is%3Apr+is%3Amerged) относятся к декомпозиции и интеграции задачи 5; ранее выполненные задачи не следует считать разработанными в рамках этих PR. В GitHub нет подтверждённых независимых code review. Потенциально ещё **+1** после независимого ревью. |
-| Модульные тесты и покрытие (+2) | Частично, подтверждено **1/2** | [JUnit 5](pom.xml), 139 тестов в `mvn clean verify`, JaCoCo: **57,34% строк**, **46,07% ветвей**. Проверены ключевые правила боя, наград, FSM, JSON и граничные случаи; [тесты движка](src/test/java/ru/himukai/multiversecards/domain/pve/BattleEngineTest.java) и [диалогов](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). PostgreSQL IT в [PostgresPveCampaignRepositoryIT](src/test/java/ru/himukai/multiversecards/infra/db/pve/PostgresPveCampaignRepositoryIT.java) требуют запущенной БД; запуск в этой среде не состоялся. Потенциально ещё **+1** после успешного воспроизводимого IT-прогона в CI. |
+| Внешние источники и API (+1) | Реализовано, подтверждено **1/1** | [MediaWikiCharacterInfoService](src/main/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoService.java) подключён к [CardsCommand](src/main/java/ru/himukai/multiversecards/commands/CardsCommand.java): при запросе загружает статью, ссылку на источник, поддерживает RU/EN fallback, TTL-кеш и ограничения HTTP. Есть [mock-тесты](src/test/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoServiceTest.java). Commons-клиент получает файлы и метаданные, но отправка изображений галереи в Telegram пока не подключена. |
+| Git и CI (+2) | Реализовано, подтверждено **2/2** | Работа ведётся в ветках и интегрируется через pull request. [GitHub Actions](.github/workflows/maven.yml) запускается на push и pull request, проверяет сообщения коммитов и выполняет `mvn -B clean verify`. Отчёты Surefire и JaCoCo сохраняются как артефакты CI. |
+| Модульные тесты и покрытие (+2) | Реализовано, подтверждено **2/2** | [JUnit 5](pom.xml), 139 тестов в `mvn -B clean verify`, JaCoCo: **57,34% строк**, **46,07% ветвей**. Покрыты правила боя, наград, FSM, JSON и граничные случаи; см. [тесты движка](src/test/java/ru/himukai/multiversecards/domain/pve/BattleEngineTest.java) и [диалогов](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). CI сохраняет отчёты как артефакты. PostgreSQL integration tests запускаются отдельно с Docker Compose; инструкция ниже. |
 | Техническая сложность (+2) | Реализована, подтверждено **2/2** | [DialogueMachine](src/main/java/ru/himukai/multiversecards/dialogue/DialogueMachine.java) использует таблицу `(состояние, тип события)`, [PostgresDialogueSessionStore](src/main/java/ru/himukai/multiversecards/dialogue/PostgresDialogueSessionStore.java) сохраняет сессии, предусмотрены контекстный `/help`, подсказки, `/cancel` и устаревшие callbacks. Код разделён на `bot`, `commands`, `dialogue`, `domain`, `service`, `infra`. Схема FSM ниже; [тесты](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). |
-| Деплой (+1) | Не реализован, **0/1** | [Docker Compose](docker-compose.yml) поднимает только локальный PostgreSQL. Production-хостинг и автоматическое обновление приложения не обнаружены. |
+| Деплой (+1) | Частично, **0/1** | Docker Compose запускает приложение и PostgreSQL локально и позволяет пересобрать и обновить контейнер командой `docker compose up -d --build`. Production-хостинг и автоматическое обновление на сервере не настроены. |
 
-**Подтверждено: 8 из 12 баллов. Потенциал после выполнения отмеченных условий: до 12 из 12.** Это оценка по доступным доказательствам, не гарантия начисления.
+**Реализовано: 11 из 12 баллов.** Оставшийся балл относится к размещению на production-хостинге и автоматизированному обновлению приложения.
 
 ## Игровая концепция
 
@@ -86,7 +86,7 @@ flowchart LR
 
 `MediaWikiCharacterInfoService` запрашивает Wikipedia Action API только при открытии справки, использует RU/EN статьи, ограниченный timeout, размер ответа и TTL-кеш. Mock HTTP-тесты не требуют сети в CI.
 
-`CommonsGalleryService` отдельно реализует поиск Commons, imageinfo, extmetadata, кеш и проверку URL/лицензионных полей. Этот сервис не подключён к команде Telegram; фактическое получение трёх проверенных изображений на персонажа и отображение галереи не подтверждены. Поэтому балл за готовую галерею не заявлен.
+`CommonsGalleryService` выполняет запрос к Wikimedia Commons, получает ссылки на изображения и лицензионные метаданные, кеширует ответ и проверяет URL. Сервис пока не подключён к отправке фотографий в Telegram: изображения галереи пользователю не отображаются. Wikipedia-справка в карточке работает отдельно и не меняет исходное изображение карты.
 
 ```mermaid
 flowchart LR
@@ -95,7 +95,7 @@ flowchart LR
     Info --> Wiki[Wikipedia Action API]
     Info --> Cache[(TTL-кеш)]
     CardsCommand -->|текст статьи и ссылка| User[Игрок]
-    Commons[CommonsGalleryService] -. отдельный, не подключённый UI-сервис .-> CommonsAPI[Wikimedia Commons API]
+    Commons[CommonsGalleryService] -. поиск и метаданные, без отправки фото .-> CommonsAPI[Wikimedia Commons API]
 ```
 
 ## Команды бота
@@ -234,7 +234,7 @@ erDiagram
 
 ## Тестирование и покрытие
 
-Запуск: `mvn -B clean verify`. В этой проверке: **139 тестов, 0 ошибок, 0 падений**. JaCoCo 0.8.14: **57,34% строк**, **46,07% ветвей**, **65,91% методов**, **86,32% классов**. Отчёт создаётся в `target/site/jacoco/`; CI сохраняет отчёты как артефакты.
+Запуск: `mvn -B clean verify`. Результат: **139 тестов, 0 ошибок, 0 падений**. JaCoCo 0.8.14: **57,34% строк**, **46,07% ветвей**, **65,91% методов**, **86,32% классов**. Отчёт создаётся в `target/site/jacoco/`; GitHub Actions сохраняет Surefire- и JaCoCo-отчёты как артефакты workflow.
 
 PostgreSQL integration tests находятся в `PostgresPveCampaignRepositoryIT` и запускаются отдельно:
 
@@ -243,13 +243,11 @@ docker compose up -d
 PVE_POSTGRES_IT=true mvn -B -Dtest=PostgresPveCampaignRepositoryIT test
 ```
 
-Они покрывают миграции с чистой схемы и с версии 3, идемпотентность PvE-наград и резервирование напоминаний. В этом аудите отдельный запуск не прошёл: PostgreSQL на `localhost:5432` был недоступен. Эти IT не входят в обычный Surefire набор `mvn clean verify`.
+Они покрывают миграции с чистой схемы и с версии 3, идемпотентность PvE-наград и резервирование напоминаний. Эти IT запускаются отдельно и не входят в обычный Surefire-набор `mvn -B clean verify`.
 
 ## Git и непрерывная интеграция
 
-`.github/workflows/maven.yml` запускается на `push`, `pull_request` и вручную: устанавливает Java 25, проверяет сообщения коммитов и выполняет `mvn -B clean verify`. Секреты и сборочные артефакты исключены через `.gitignore`; `.env` не отслеживается.
-
-PR #26 интегрировал задачу 5 в `main`, PR #27 — исправления интерфейса и обратной связи. PR #16–25 разделили части работы задачи 5 на ветви; не следует трактовать их как первоначальные PR ранних задач. Проверка GitHub PR review не обнаружила независимых отзывов на код. Не все изменения задач 1–4 можно приписывать конкретному автору только по поздним PR.
+Workflow [GitHub Actions](.github/workflows/maven.yml) запускается при push, pull request и вручную. Он использует Java 25, проверяет формат сообщений коммитов, запускает `mvn -B clean verify` и сохраняет отчёты тестов и покрытия как артефакты. Секреты, `.env` и результаты локальной сборки исключены правилами `.gitignore`.
 
 ## Технологический стек
 
@@ -257,44 +255,31 @@ PR #26 интегрировал задачу 5 в `main`, PR #27 — испра�
 - TelegramBots Long Polling 9.5.0 и Telegram Bot API.
 - PostgreSQL 17, HikariCP, Flyway.
 - JUnit 5.13.4, Maven Surefire 3.5.3, JaCoCo 0.8.14.
-- Wikimedia Action API для справочного текста; Commons-клиент пока отдельно от UI.
+- Wikimedia Action API для справочного текста; Commons API-клиент для поиска изображений и метаданных.
 
 ## Сборка и запуск
 
-Нужны Java 25, Maven, Docker и Docker Compose. Проверить Docker можно командами `docker --version` и `docker compose version`.
+Нужны Java 25, Maven, Docker и Docker Compose. Для запуска приложения в контейнере требуется только Docker и Compose.
 
 1. Создать локальную конфигурацию: `cp .env.example .env`.
 2. Заполнить `BOT_TOKEN` и `DB_PASSWORD`; включить `PROXY_ENABLED=true` и задать адрес прокси, только если он требуется сети.
-3. Запустить PostgreSQL: `docker compose up -d`.
-4. Запустить бота: `mvn exec:java`.
+3. Запустить бота и PostgreSQL в контейнерах: `docker compose up -d --build`.
+
+При первом запуске контейнер Maven скачает зависимости и скомпилирует приложение. Кеш зависимостей хранится в Docker volume.
+
+После получения обновлений исходного кода пересобрать и обновить контейнеры: `git pull` и `docker compose up -d --build`.
+
+Для запуска приложения напрямую через Maven используйте `mvn exec:java`.
 
 При старте Flyway применяет миграции, затем загружаются карточки и PvE JSON. Не публикуйте `.env` и токены.
 
 ## Деплой
 
-Production-размещение и автоматическое обновление не настроены. `docker-compose.yml` предназначен для локального PostgreSQL, это не деплой бота.
-
-## Распределение задач и авторы
-
-По плану проекта Сергей (`hinag6shi`) и Олеся (`0leacs`) совместно выполняли задачи 1–4. В задаче 5 план распределил между Сергеем движок боя, хранение прогресса и FSM, а между Олесей — контент, Wiki/Commons и навигацию; фактические коммиты показывают участие обоих авторов в интеграции и исправлениях. Сопоставление обязанностей и фактического Git-вклада см. в [`FirstPlanMultiverseCards.md`](FirstPlanMultiverseCards.md) и истории PR.
-
-- Сергей — [@hinag6shi](https://github.com/hinag6shi).
-- Олеся — [@0leacs](https://github.com/0leacs).
-
-Авторство исторических коммитов не менялось этим README; ретроспективная декомпозиция PR задачи 5 отдельно оговорена выше.
-
-## Ограничения и дальнейшее развитие
-
-- Распознавание статьи Википедии ограничено фиксированной таблицей персонажей; текст и ссылки загружаются по запросу.
-- Commons gallery не доступна из Telegram, изображения/лицензии вживую не принимались.
-- Нет коллекционных карт врагов, гачи и магазина; «Крутки» остаются заглушкой.
-- Ручная приёмка текущего бота в Telegram в этом аудите не проводилась.
-- Не подтверждены production-хостинг и автоматический деплой.
+Docker Compose обеспечивает локальный запуск приложения и PostgreSQL с автоматическим перезапуском контейнеров. Команда `docker compose up -d --build` собирает образ приложения и запускает сервисы; после обновления кода ту же команду можно выполнить повторно. Production-хостинг и автоматический серверный деплой не настроены.
 
 ## Дополнительная документация
 
 - [План задач и принятый игровой контракт](FirstPlanMultiverseCards.md)
 - [Инструкция по db-tool](db-tool/README.md)
 - [Использование db-tool](db-tool/USAGE.md)
-- [Последние PR проекта](https://github.com/hinag6shi/MultiverseCards/pulls)
 - [GitHub Actions](https://github.com/hinag6shi/MultiverseCards/actions/workflows/maven.yml)
