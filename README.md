@@ -19,7 +19,7 @@
 |---|---|---|
 | Telegram-бот (+2) | Реализован, подтверждено **2/2** | [Main](src/main/java/ru/himukai/multiversecards/Main.java), [TelegramBot](src/main/java/ru/himukai/multiversecards/bot/TelegramBot.java), [CommandDispatcher](src/main/java/ru/himukai/multiversecards/core/CommandDispatcher.java). Запустить бота и показать `/start`, `/menu`, `/cards`. |
 | Возможности Telegram (+2) | Реализованы, подтверждено **2/2** | Inline-клавиатуры и callback query, фото карт, редактирование текстовых сообщений, `sendDice` и покадровое редактирование боя в [TelegramBot](src/main/java/ru/himukai/multiversecards/bot/TelegramBot.java) и [PveCommand](src/main/java/ru/himukai/multiversecards/commands/pve/PveCommand.java). Тесты: [PveCommandTest](src/test/java/ru/himukai/multiversecards/commands/pve/PveCommandTest.java). Показать коллекцию, бонус и бой в Telegram. |
-| Внешние источники и API (+1) | Реализовано, подтверждено **1/1** | [MediaWikiCharacterInfoService](src/main/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoService.java) подключён к [CardsCommand](src/main/java/ru/himukai/multiversecards/commands/CardsCommand.java): при запросе загружает статью, ссылку на источник, поддерживает RU/EN fallback, TTL-кеш и ограничения HTTP. Есть [mock-тесты](src/test/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoServiceTest.java). Commons-клиент получает файлы и метаданные, но отправка изображений галереи в Telegram пока не подключена. |
+| Внешние источники и API (+1) | Реализовано, подтверждено **1/1** | [MediaWikiCharacterInfoService](src/main/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoService.java) подключён к [CardsCommand](src/main/java/ru/himukai/multiversecards/commands/CardsCommand.java): при запросе загружает статью и ссылку на источник, поддерживает RU/EN fallback, TTL-кеш и ограничения HTTP. Есть [mock-тесты](src/test/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoServiceTest.java). |
 | Git и CI (+2) | Реализовано, подтверждено **2/2** | Работа ведётся в ветках и интегрируется через pull request. [GitHub Actions](.github/workflows/maven.yml) запускается на push и pull request, проверяет сообщения коммитов и выполняет `mvn -B clean verify`. Отчёты Surefire и JaCoCo сохраняются как артефакты CI. |
 | Модульные тесты и покрытие (+2) | Реализовано, подтверждено **2/2** | [JUnit 5](pom.xml), 139 тестов в `mvn -B clean verify`, JaCoCo: **57,34% строк**, **46,07% ветвей**. Покрыты правила боя, наград, FSM, JSON и граничные случаи; см. [тесты движка](src/test/java/ru/himukai/multiversecards/domain/pve/BattleEngineTest.java) и [диалогов](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). CI сохраняет отчёты как артефакты. PostgreSQL integration tests запускаются отдельно с Docker Compose; инструкция ниже. |
 | Техническая сложность (+2) | Реализована, подтверждено **2/2** | [DialogueMachine](src/main/java/ru/himukai/multiversecards/dialogue/DialogueMachine.java) использует таблицу `(состояние, тип события)`, [PostgresDialogueSessionStore](src/main/java/ru/himukai/multiversecards/dialogue/PostgresDialogueSessionStore.java) сохраняет сессии, предусмотрены контекстный `/help`, подсказки, `/cancel` и устаревшие callbacks. Код разделён на `bot`, `commands`, `dialogue`, `domain`, `service`, `infra`. Схема FSM ниже; [тесты](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). |
@@ -82,11 +82,9 @@ flowchart LR
     Restore --> Stages
 ```
 
-## Внешние API и изображения
+## Внешний API
 
 `MediaWikiCharacterInfoService` запрашивает Wikipedia Action API только при открытии справки, использует RU/EN статьи, ограниченный timeout, размер ответа и TTL-кеш. Mock HTTP-тесты не требуют сети в CI.
-
-`CommonsGalleryService` выполняет запрос к Wikimedia Commons, получает ссылки на изображения и лицензионные метаданные, кеширует ответ и проверяет URL. Сервис пока не подключён к отправке фотографий в Telegram: изображения галереи пользователю не отображаются. Wikipedia-справка в карточке работает отдельно и не меняет исходное изображение карты.
 
 ```mermaid
 flowchart LR
@@ -95,7 +93,6 @@ flowchart LR
     Info --> Wiki[Wikipedia Action API]
     Info --> Cache[(TTL-кеш)]
     CardsCommand -->|текст статьи и ссылка| User[Игрок]
-    Commons[CommonsGalleryService] -. поиск и метаданные, без отправки фото .-> CommonsAPI[Wikimedia Commons API]
 ```
 
 ## Команды бота
@@ -255,7 +252,7 @@ Workflow [GitHub Actions](.github/workflows/maven.yml) запускается п
 - TelegramBots Long Polling 9.5.0 и Telegram Bot API.
 - PostgreSQL 17, HikariCP, Flyway.
 - JUnit 5.13.4, Maven Surefire 3.5.3, JaCoCo 0.8.14.
-- Wikimedia Action API для справочного текста; Commons API-клиент для поиска изображений и метаданных.
+- Wikimedia Action API для справочного текста о персонажах.
 
 ## Сборка и запуск
 
