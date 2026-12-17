@@ -21,11 +21,11 @@
 | Возможности Telegram (+2) | Реализованы, подтверждено **2/2** | Inline-клавиатуры и callback query, фото карт, редактирование текстовых сообщений, `sendDice` и покадровое редактирование боя в [TelegramBot](src/main/java/ru/himukai/multiversecards/bot/TelegramBot.java) и [PveCommand](src/main/java/ru/himukai/multiversecards/commands/pve/PveCommand.java). Тесты: [PveCommandTest](src/test/java/ru/himukai/multiversecards/commands/pve/PveCommandTest.java). Показать коллекцию, бонус и бой в Telegram. |
 | Внешние источники и API (+1) | Реализовано, подтверждено **1/1** | [MediaWikiCharacterInfoService](src/main/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoService.java) подключён к [CardsCommand](src/main/java/ru/himukai/multiversecards/commands/CardsCommand.java): при запросе загружает статью и ссылку на источник, поддерживает RU/EN fallback, TTL-кеш и ограничения HTTP. Есть [mock-тесты](src/test/java/ru/himukai/multiversecards/wiki/MediaWikiCharacterInfoServiceTest.java). |
 | Git и CI (+2) | Реализовано, подтверждено **2/2** | Работа ведётся в ветках и интегрируется через pull request. [GitHub Actions](.github/workflows/maven.yml) запускается на push и pull request, проверяет сообщения коммитов и выполняет `mvn -B clean verify`. Отчёты Surefire и JaCoCo сохраняются как артефакты CI. |
-| Модульные тесты и покрытие (+2) | Реализовано, подтверждено **2/2** | [JUnit 5](pom.xml), 139 тестов в `mvn -B clean verify`, JaCoCo: **57,34% строк**, **46,07% ветвей**. Покрыты правила боя, наград, FSM, JSON и граничные случаи; см. [тесты движка](src/test/java/ru/himukai/multiversecards/domain/pve/BattleEngineTest.java) и [диалогов](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). CI сохраняет отчёты как артефакты. PostgreSQL integration tests запускаются отдельно с Docker Compose; инструкция ниже. |
+| Модульные тесты и покрытие (+2) | Реализовано, подтверждено **2/2** | [JUnit 5](pom.xml), 136 тестов в `mvn -B clean verify`, JaCoCo: **56,01% строк**, **45,23% ветвей**. Покрыты правила боя, наград, FSM, JSON и граничные случаи; см. [тесты движка](src/test/java/ru/himukai/multiversecards/domain/pve/BattleEngineTest.java) и [диалогов](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). CI сохраняет отчёты как артефакты. PostgreSQL integration tests запускаются отдельно с Docker Compose; инструкция ниже. |
 | Техническая сложность (+2) | Реализована, подтверждено **2/2** | [DialogueMachine](src/main/java/ru/himukai/multiversecards/dialogue/DialogueMachine.java) использует таблицу `(состояние, тип события)`, [PostgresDialogueSessionStore](src/main/java/ru/himukai/multiversecards/dialogue/PostgresDialogueSessionStore.java) сохраняет сессии, предусмотрены контекстный `/help`, подсказки, `/cancel` и устаревшие callbacks. Код разделён на `bot`, `commands`, `dialogue`, `domain`, `service`, `infra`. Схема FSM ниже; [тесты](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). |
-| Деплой (+1) | Частично, **0/1** | Docker Compose запускает приложение и PostgreSQL локально и позволяет пересобрать и обновить контейнер командой `docker compose up -d --build`. Production-хостинг и автоматическое обновление на сервере не настроены. |
+| Деплой (+1) | Развёрнут, заявлено **1/1** | Бот запущен в Docker Compose на сервере Play2Go (Ubuntu 26.04); PostgreSQL 17 работает в отдельном контейнере с постоянным volume. Сборка и запуск подтверждены логами сервера от 17 декабря 2026 года. Обновление выполняется вручную командами `git pull --ff-only` и `docker compose up -d --build`; автоматического production CI/CD нет. Подробности ниже. |
 
-**Реализовано: 11 из 12 баллов.** Оставшийся балл относится к размещению на production-хостинге и автоматизированному обновлению приложения.
+**Заявлено: 12 из 12 баллов.** Это обоснование для рассмотрения преподавателем, а не подтверждение уже выставленной оценки. Для деплоя настроен рабочий сервер и воспроизводимый запуск контейнеров; обновление production пока запускается вручную.
 
 ## Игровая концепция
 
@@ -231,7 +231,7 @@ erDiagram
 
 ## Тестирование и покрытие
 
-Запуск: `mvn -B clean verify`. Результат: **139 тестов, 0 ошибок, 0 падений**. JaCoCo 0.8.14: **57,34% строк**, **46,07% ветвей**, **65,91% методов**, **86,32% классов**. Отчёт создаётся в `target/site/jacoco/`; GitHub Actions сохраняет Surefire- и JaCoCo-отчёты как артефакты workflow.
+Запуск: `mvn -B clean verify`. Результат: **136 тестов, 0 ошибок, 0 падений**. JaCoCo 0.8.14: **56,01% строк**, **45,23% ветвей**, **65,02% методов**, **85,71% классов**. Отчёт создаётся в `target/site/jacoco/`; GitHub Actions сохраняет Surefire- и JaCoCo-отчёты как артефакты workflow.
 
 PostgreSQL integration tests находятся в `PostgresPveCampaignRepositoryIT` и запускаются отдельно:
 
@@ -272,7 +272,9 @@ Workflow [GitHub Actions](.github/workflows/maven.yml) запускается п
 
 ## Деплой
 
-Docker Compose обеспечивает локальный запуск приложения и PostgreSQL с автоматическим перезапуском контейнеров. Команда `docker compose up -d --build` собирает образ приложения и запускает сервисы; после обновления кода ту же команду можно выполнить повторно. Production-хостинг и автоматический серверный деплой не настроены.
+На **17 декабря 2026 года** бот хостится на сервере Play2Go под Ubuntu 26.04. Приложение и PostgreSQL 17 работают в отдельных сервисах [Docker Compose](docker-compose.yml). Данные базы хранятся в Docker volume, PostgreSQL доступен только на `127.0.0.1`. Секреты находятся в серверном `.env`, который не хранится в Git.
+
+Первый запуск прошёл успешно: `chmod 600 .env`, затем `docker compose up -d --build`. Обновление выполняется вручную командами `git pull --ff-only` и `docker compose up -d --build`.
 
 ## Дополнительная документация
 
