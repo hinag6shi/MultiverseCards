@@ -10,7 +10,7 @@ import java.util.List;
  * @param photoResource картинка карточки, если надо отправить фото
  */
 public record Response(String text, Keyboard keyboard, RenderMode renderMode, String photoResource,
-                       List<String> animationFrames, int animationDelayMillis) {
+                       List<String> animationFrames, int animationDelayMillis, int animationResultDelayMillis) {
 
     public enum RenderMode { NEW, UPDATE }
 
@@ -19,18 +19,18 @@ public record Response(String text, Keyboard keyboard, RenderMode renderMode, St
         Objects.requireNonNull(renderMode, "renderMode");
         keyboard = keyboard == null ? Keyboard.NONE : keyboard;
         animationFrames = animationFrames == null ? List.of() : List.copyOf(animationFrames);
-        if (animationDelayMillis < 0) throw new IllegalArgumentException("animationDelayMillis не может быть отрицательным");
-        if (!animationFrames.isEmpty() && (photoResource != null || animationDelayMillis == 0)) {
+        if (animationDelayMillis < 0 || animationResultDelayMillis < 0) throw new IllegalArgumentException("Задержки анимации не могут быть отрицательными");
+        if (!animationFrames.isEmpty() && (photoResource != null || animationDelayMillis == 0 || animationResultDelayMillis == 0)) {
             throw new IllegalArgumentException("Анимация требует текстового ответа и ненулевой задержки");
         }
     }
 
     public Response(String text, Keyboard keyboard, RenderMode renderMode) {
-        this(text, keyboard, renderMode, null, List.of(), 0);
+        this(text, keyboard, renderMode, null, List.of(), 0, 0);
     }
 
     public Response(String text, Keyboard keyboard, RenderMode renderMode, String photoResource) {
-        this(text, keyboard, renderMode, photoResource, List.of(), 0);
+        this(text, keyboard, renderMode, photoResource, List.of(), 0, 0);
     }
 
     public static Response text(String text) {
@@ -45,9 +45,10 @@ public record Response(String text, Keyboard keyboard, RenderMode renderMode, St
         return new Response(text, keyboard, RenderMode.UPDATE);
     }
 
-    public static Response animatedUpdate(List<String> frames, int delayMillis, String finalText, Keyboard keyboard) {
+    public static Response animatedUpdate(List<String> frames, int frameDelayMillis, int resultDelayMillis,
+                                          String finalText, Keyboard keyboard) {
         if (frames == null || frames.isEmpty()) throw new IllegalArgumentException("Для анимации нужны кадры");
-        return new Response(finalText, keyboard, RenderMode.UPDATE, null, frames, delayMillis);
+        return new Response(finalText, keyboard, RenderMode.UPDATE, null, frames, frameDelayMillis, resultDelayMillis);
     }
 
     public static Response photo(String caption, String resource) {

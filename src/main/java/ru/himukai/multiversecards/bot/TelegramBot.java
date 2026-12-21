@@ -33,8 +33,10 @@ import ru.himukai.multiversecards.dialogue.DialogueState;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -56,11 +58,8 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     private final DialogueMachine dialogue;
     private final DialogueSessionStore dialogueSessions;
     private final ConcurrentHashMap<Long, PendingName> pendingNames = new ConcurrentHashMap<>();
-    private final ScheduledExecutorService nameTimeouts = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "name-registration-timeouts");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final Set<Long> animatedBattles = ConcurrentHashMap.newKeySet();
+    private final ScheduledExecutorService scheduler;
 
     public TelegramBot(String botToken, CommandDispatcher dispatcher, OkHttpClient httpClient,
                        KeyedExecutor executor, PlayerService players) {
@@ -70,8 +69,19 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
     public TelegramBot(String botToken, CommandDispatcher dispatcher, OkHttpClient httpClient,
                        KeyedExecutor executor, PlayerService players,
                        DialogueMachine dialogue, DialogueSessionStore dialogueSessions) {
+        this(dispatcher, new OkHttpTelegramClient(httpClient, botToken), executor, players, dialogue, dialogueSessions,
+                Executors.newSingleThreadScheduledExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "telegram-timers");
+                    thread.setDaemon(true);
+                    return thread;
+                }));
+    }
+
+    TelegramBot(CommandDispatcher dispatcher, TelegramClient client, KeyedExecutor executor, PlayerService players,
+                DialogueMachine dialogue, DialogueSessionStore dialogueSessions, ScheduledExecutorService scheduler) {
         this.dispatcher = dispatcher;
-        this.client = new OkHttpTelegramClient(httpClient, botToken);
+        this.client = client;
+        this.scheduler = scheduler;
         this.executor = executor;
         this.players = players;
         this.dialogue = dialogue;
@@ -168,7 +178,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
                 PendingName restored = new PendingName(chatId,
                         System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(remaining), rename);
                 pendingNames.put(userId, restored);
-                restored.timeout = nameTimeouts.schedule(
+                restored.timeout = scheduler.schedule(
                         () -> executor.submit(userId, () -> expireNameWait(userId, restored)), remaining, TimeUnit.SECONDS);
                 pending = restored;
             }
@@ -188,12 +198,17 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
             return;
         }
 
+        if (animatedBattles.contains(userId) && isCommand(text, "/pve")) {
+            sendNew(String.valueOf(chatId), "Дождись результата текущего боя.", null);
+            return;
+        }
+
         Response response = dispatcher.handle(USER_ID_PREFIX + userId, text, chatId);
         String chat = String.valueOf(chatId);
         InlineKeyboardMarkup markup = toMarkup(response.keyboard());
 
         if (!response.animationFrames().isEmpty()) {
-            animateResponse(chat, sourceMessage, response, markup);
+            animateResponse(chat, userId, sourceMessage, response, markup);
             return;
         }
 
@@ -231,40 +246,41 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         sendNew(chat, response.text(), markup);
     }
 
-    private void animateResponse(String chatId, MaybeInaccessibleMessage sourceMessage,
+    private void animateResponse(String chatId, long userId, MaybeInaccessibleMessage sourceMessage,
                                  Response response, InlineKeyboardMarkup finalMarkup) {
-        List<String> frames = response.animationFrames();
-        Message target = null;
-        int nextFrame = 0;
+        animatedBattles.add(userId);
+        String firstFrame = response.animationFrames().getFirst();
+        Message target;
         if (sourceMessage instanceof Message source && source.getFrom() != null
                 && source.getFrom().getIsBot() && source.hasText()
-                && tryEdit(chatId, source, frames.getFirst(), null)) {
+                && tryEdit(chatId, source, firstFrame, null)) {
             target = source;
-            nextFrame = 1;
         } else {
             if (sourceMessage instanceof Message source && source.getFrom() != null && source.getFrom().getIsBot()) {
                 deleteSourceMessage(chatId, source);
             }
-            target = sendNewMessage(chatId, frames.getFirst(), null);
-            nextFrame = 1;
+            target = sendNewMessage(chatId, firstFrame, null);
         }
-
-        for (int i = nextFrame; i < frames.size(); i++) {
-            pause(response.animationDelayMillis());
-            if (Thread.currentThread().isInterrupted()) break;
-            if (target != null && tryEdit(chatId, target, frames.get(i), null)) continue;
-            target = sendNewMessage(chatId, frames.get(i), null);
-        }
-
-        if (target != null && tryEdit(chatId, target, response.text(), finalMarkup)) return;
-        sendNew(chatId, response.text(), finalMarkup);
+        scheduleFrame(chatId, userId, response, finalMarkup, target, 1);
     }
 
-    private void pause(int millis) {
+    private void scheduleFrame(String chatId, long userId, Response response, InlineKeyboardMarkup finalMarkup,
+                               Message target, int index) {
+        boolean finished = index == response.animationFrames().size();
+        int delay = finished ? response.animationResultDelayMillis() : response.animationDelayMillis();
+        if (scheduler.isShutdown()) return;
         try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            scheduler.schedule(() -> executor.submit(userId, () -> {
+                if (scheduler.isShutdown()) return;
+                String text = finished ? response.text() : response.animationFrames().get(index);
+                InlineKeyboardMarkup markup = finished ? finalMarkup : null;
+                Message updated = target != null && tryEdit(chatId, target, text, markup)
+                        ? target : sendNewMessage(chatId, text, markup);
+                if (finished) animatedBattles.remove(userId);
+                else scheduleFrame(chatId, userId, response, finalMarkup, updated, index + 1);
+            }), delay, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            if (!scheduler.isShutdown()) throw e;
         }
     }
 
@@ -287,7 +303,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         cancelNameWait(userId);
         PendingName pending = new PendingName(chatId, System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(NAME_WAIT_SECONDS), rename);
         pendingNames.put(userId, pending);
-        pending.timeout = nameTimeouts.schedule(
+        pending.timeout = scheduler.schedule(
                 () -> executor.submit(userId, () -> expireNameWait(userId, pending)),
                 NAME_WAIT_SECONDS, TimeUnit.SECONDS);
         String prompt = rename ? "Как теперь к тебе обращаться? Отправь новое имя отдельным сообщением."
@@ -488,7 +504,8 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
 
     @Override
     public void close() {
-        nameTimeouts.shutdownNow();
+        scheduler.shutdownNow();
         pendingNames.clear();
+        animatedBattles.clear();
     }
 }
