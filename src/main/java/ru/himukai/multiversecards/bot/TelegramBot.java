@@ -343,7 +343,7 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
         if (dialogue != null) dialogue.dispatch(userId, new DialogueEvent.Text(name));
         Player player = players.start(new PlayerId(userId), name);
         sendNew(String.valueOf(pending.chatId), "Приятно познакомиться, " + escapeHtml(player.name()) + "! ✨\n"
-                + "Стартовый набор выдан! Посмотреть: /cards", null);
+                + "Стартовый набор выдан! Посмотреть: /cards", dailyBonusMarkup());
         Response menu = dispatcher.handle(USER_ID_PREFIX + userId, "/menu", pending.chatId);
         sendNew(String.valueOf(pending.chatId), menu.text(), toMarkup(menu.keyboard()));
     }
