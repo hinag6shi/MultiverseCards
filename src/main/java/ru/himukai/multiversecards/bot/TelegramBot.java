@@ -90,7 +90,11 @@ public final class TelegramBot implements LongPollingSingleThreadUpdateConsumer,
 
     public void sendDailyBonusReminder(PlayerId playerId) {
         sendNew(String.valueOf(playerId.value()),
-                "Ежедневный бонус доступен! Загляни за наградой: /daily", null);
+                "Ежедневный бонус доступен!", dailyBonusMarkup());
+    }
+
+    private InlineKeyboardMarkup dailyBonusMarkup() {
+        return toMarkup(new Keyboard(List.of(List.of(Button.command("Получить ежедневный бонус", "daily")))));
     }
 
     /**
