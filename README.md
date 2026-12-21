@@ -25,8 +25,6 @@
 | Техническая сложность (+2) | Реализована, подтверждено **2/2** | [DialogueMachine](src/main/java/ru/himukai/multiversecards/dialogue/DialogueMachine.java) использует таблицу `(состояние, тип события)`, [PostgresDialogueSessionStore](src/main/java/ru/himukai/multiversecards/dialogue/PostgresDialogueSessionStore.java) сохраняет сессии, предусмотрены контекстный `/help`, подсказки, `/cancel` и устаревшие callbacks. Код разделён на `bot`, `commands`, `dialogue`, `domain`, `service`, `infra`. Схема FSM ниже; [тесты](src/test/java/ru/himukai/multiversecards/dialogue/DialogueMachineTest.java). |
 | Деплой (+1) | Развёрнут, заявлено **1/1** | Бот запущен в Docker Compose на сервере Play2Go (Ubuntu 26.04); PostgreSQL 17 работает в отдельном контейнере с постоянным volume. Сборка и запуск подтверждены логами сервера от 17 декабря 2026 года. Обновление выполняется вручную командами `git pull --ff-only` и `docker compose up -d --build`; автоматического production CI/CD нет. Подробности ниже. |
 
-**Заявлено: 12 из 12 баллов.** Это обоснование для рассмотрения преподавателем, а не подтверждение уже выставленной оценки. Для деплоя настроен рабочий сервер и воспроизводимый запуск контейнеров; обновление production пока запускается вручную.
-
 ## Игровая концепция
 
 Коллекционные карточки имеют вселенную, редкость, готовые характеристики и изображение. Игрок может получить дубликат; он превращается в один осколок. Враги кампании хранятся отдельно и не являются коллекционными картами.
