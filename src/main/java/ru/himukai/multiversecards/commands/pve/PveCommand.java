@@ -21,7 +21,8 @@ import java.util.Objects;
 public final class PveCommand implements Command {
     private static final int STAGES_PER_PAGE = 10;
     private static final int MAX_ANIMATED_ROUNDS = 8;
-    private static final int ANIMATION_DELAY_MILLIS = 550;
+    private static final int FRAME_DELAY_MILLIS = 1_400;
+    private static final int RESULT_DELAY_MILLIS = 1_800;
     private final PveContentLoader.Content content;
     private final PveCampaignRepository repository;
     private final PlayerService players;
@@ -169,7 +170,7 @@ public final class PveCommand implements Command {
         }
         rows.add(List.of(Button.command("К этапам", "pve", "campaign", campaignId, "0")));
         rows.add(List.of(Button.command("Главное меню", "menu")));
-        return Response.animatedUpdate(frames, ANIMATION_DELAY_MILLIS, text, new Keyboard(rows));
+        return Response.animatedUpdate(frames, FRAME_DELAY_MILLIS, RESULT_DELAY_MILLIS, text, new Keyboard(rows));
     }
 
     private String battleStartFrame(String enemyName, int enemyHp, int enemySt, int enemyDf,

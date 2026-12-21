@@ -55,7 +55,11 @@ class PveCommandTest {
 
         assertTrue(result.text().contains("🏆 Победа"));
         assertEquals("/pve prepare c s2", result.keyboard().rows().getFirst().getFirst().commandText());
+        assertEquals(1_400, result.animationDelayMillis());
+        assertEquals(1_800, result.animationResultDelayMillis());
         assertTrue(result.animationFrames().getFirst().contains("HP 1 · ST 0 · DF 0"));
+        assertEquals(1_400, result.animationDelayMillis());
+        assertEquals(1_800, result.animationResultDelayMillis());
         assertTrue(result.animationFrames().getFirst().contains("HP 10/10 · ST 10 · DF 0"));
         assertTrue(result.animationFrames().getLast().contains("Раунд 1"));
         assertTrue(result.animationFrames().getLast().contains("HP: 0/1"));

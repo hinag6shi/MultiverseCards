@@ -7,10 +7,16 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import ru.himukai.multiversecards.domain.player.PlayerId;
+import ru.himukai.multiversecards.infra.db.PostgresPlayerRepository;
+import ru.himukai.multiversecards.service.DailyBonusService;
+import ru.himukai.multiversecards.service.DefaultPlayerService;
 
 import java.sql.Connection;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,7 +30,7 @@ class PostgresPveCampaignRepositoryIT {
 
     @BeforeEach void setup() throws Exception {
         assumeTrue("true".equalsIgnoreCase(System.getenv("PVE_POSTGRES_IT")), "Set PVE_POSTGRES_IT=true to run against PostgreSQL");
-        Dotenv env = Dotenv.configure().directory("/home/hinag6shi/Projects/MultiverseCards").ignoreIfMissing().load();
+        Dotenv env = Dotenv.configure().ignoreIfMissing().load();
         String host=env.get("DB_HOST","localhost"), port=env.get("DB_PORT","5432"), db=env.get("DB_NAME"), user=env.get("DB_USER"), pass=env.get("DB_PASSWORD");
         HikariConfig config=new HikariConfig(); config.setJdbcUrl("jdbc:postgresql://"+host+":"+port+"/"+db);config.setUsername(user);config.setPassword(pass);
         dataSource=new HikariDataSource(config); schema="pve_it_"+UUID.randomUUID().toString().replace("-","");
@@ -114,6 +120,52 @@ class PostgresPveCampaignRepositoryIT {
                 s.execute("DROP SCHEMA IF EXISTS " + oldSchema + " CASCADE");
             }
         }
+    }
+
+    @Test void firstDailyBonusIsAvailableAndCooldownSurvivesReload() {
+        var player = new PlayerId(1005);
+        var repository = new PostgresPlayerRepository(dataSource);
+        var players = new DefaultPlayerService(repository);
+        players.start(player, "Игрок");
+        Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).plusMillis(1);
+        var bonus = new DailyBonusService(repository, Clock.fixed(now, ZoneOffset.UTC), () -> 25);
+
+        assertTrue(bonus.state(player).available());
+        assertEquals(0, players.find(player).orElseThrow().cash());
+        assertTrue(bonus.claimGold(player, 64).claimed());
+        assertFalse(bonus.claimGold(player, 64).claimed());
+
+        var reloaded = new PostgresPlayerRepository(dataSource);
+        var restarted = new DefaultPlayerService(reloaded);
+        restarted.start(player, "Снова");
+        restarted.rename(player, "Новое имя");
+
+        Instant next = now.plusSeconds(86_400);
+        assertEquals(next, reloaded.dailyBonusState(player, next.minusSeconds(1)).availableAt());
+        assertFalse(reloaded.dailyBonusState(player, next.minusSeconds(1)).available());
+        assertEquals(200, restarted.find(player).orElseThrow().cash());
+        assertTrue(reloaded.dailyBonusState(player, next).available());
+    }
+
+    @Test void registrationDoesNotChangeAnExistingPlayersBonusTimer() throws Exception {
+        var player = new PlayerId(1006);
+        Instant next = Instant.parse("2026-12-17T18:00:00Z");
+        try (Connection c = dataSource.getConnection(); Statement s = c.createStatement()) {
+            s.execute("""
+                    INSERT INTO players(id, name, cash, daily_bonus_available_at)
+                    VALUES (1006, 'existing', 77, '2026-12-17T18:00:00Z')
+                    """);
+        }
+        var repository = new PostgresPlayerRepository(dataSource);
+        var players = new DefaultPlayerService(repository);
+        players.start(player, "Снова");
+        players.rename(player, "Новое имя");
+
+        var state = repository.dailyBonusState(player, next.minusSeconds(1));
+        assertEquals(next, state.availableAt());
+        assertFalse(state.available());
+        assertEquals(77, players.find(player).orElseThrow().cash());
+        assertTrue(repository.dailyBonusState(player, next).available());
     }
 
     @Test void dailyBonusReminderIsReservedAtMostOncePerDay() throws Exception {

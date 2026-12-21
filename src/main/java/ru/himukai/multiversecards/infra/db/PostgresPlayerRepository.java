@@ -42,7 +42,8 @@ public final class PostgresPlayerRepository implements PlayerRepository {
             """;
 
     private static final String UPSERT_PLAYER = """
-            INSERT INTO players (id, name, cash, starter_set_claimed) VALUES (?, ?, ?, ?)
+            INSERT INTO players (id, name, cash, starter_set_claimed, daily_bonus_available, daily_bonus_available_at)
+            VALUES (?, ?, ?, ?, TRUE, now())
             ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, cash = EXCLUDED.cash
             """;
 
